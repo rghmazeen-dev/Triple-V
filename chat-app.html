@@ -2174,6 +2174,7 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   }
   currentUser = data.username || uv;
   currentAccountData = data;
+  hiddenChatPartners = new Set();
   showArchivedChats = false;
   loadNotificationsForUser();
   document.getElementById('welcome-text').innerText = t('home.welcome') + currentUser;
@@ -3256,9 +3257,17 @@ async function loadRecentChats() {
   visibleArr.sort((a, b) => Number(!!getChatPreference(b).pinned) - Number(!!getChatPreference(a).pinned));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
   if (visibleArr.length === 0) {
-    if (recentChatsRenderSignature !== 'empty') {
-      chatList.innerHTML = `<div class="empty-state"><i class="fa-regular fa-comments"></i><p>${t('home.no_chats')}</p></div>`;
-      recentChatsRenderSignature = 'empty';
+    const archivedCount = uniqueArr.filter(f => getChatPreference(f).archived).length;
+    const emptyText = showArchivedChats
+      ? 'No archived chats.'
+      : (archivedCount ? `No active chats. You have ${archivedCount} archived chat${archivedCount === 1 ? '' : 's'}.` : t('home.no_chats'));
+    const emptyAction = !showArchivedChats && archivedCount
+      ? `<button type="button" class="secondary-btn" style="margin-top:12px;padding:8px 12px;" onclick="showArchivedChats=true;document.getElementById('archived-chats-btn')?.classList.add('active');loadRecentChats()"><i class="fa-solid fa-box-archive"></i> Show archived chats</button>`
+      : '';
+    const emptySignature = `empty-${showArchivedChats ? 'archived' : 'active'}-${archivedCount}`;
+    if (recentChatsRenderSignature !== emptySignature) {
+      chatList.innerHTML = `<div class="empty-state"><i class="fa-regular fa-comments"></i><p>${emptyText}</p>${emptyAction}</div>`;
+      recentChatsRenderSignature = emptySignature;
     }
     return;
   }
