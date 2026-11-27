@@ -178,6 +178,17 @@ html.session-leaving .screen, html.session-leaving #fs-toggle-btn, html.session-
 .search-bar input { flex:1; background:var(--card-bg); border:1px solid var(--glass-border); border-radius:15px; padding:10px 15px; color:#fff; outline:none; font-size:.9rem; min-width:0; }
 .search-bar button { background:var(--card-bg); border:1px solid var(--glass-border); color:var(--accent-color); padding:10px 15px; border-radius:15px; cursor:pointer; font-weight:bold; font-size:.9rem; white-space:nowrap; }
 .chat-list { flex:1; overflow-y:auto; padding:10px; }
+.chat-item { position:relative; }
+.chat-item-actions { display:flex; align-items:center; gap:3px; opacity:.45; transition:opacity .18s ease; flex:none; }
+.chat-item:hover .chat-item-actions, .chat-item:focus-within .chat-item-actions { opacity:1; }
+.chat-item-action { width:28px; height:28px; border:0; border-radius:9px; background:transparent; color:var(--text-muted); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:.72rem; }
+.chat-item-action:hover { background:rgba(255,255,255,.1); color:var(--accent-color); }
+.chat-item-action.active { color:var(--accent-color); }
+.message-send-failed { margin-top:5px; display:flex; align-items:center; gap:7px; color:#ff8a8a; font-size:.72rem; }
+.message-retry-btn { border:0; border-radius:8px; padding:4px 8px; background:rgba(255,90,90,.16); color:#ffb0b0; cursor:pointer; font-weight:800; }
+.message-retry-btn:hover { background:rgba(255,90,90,.28); }
+.drag-upload-ready { outline:2px dashed var(--accent-color); outline-offset:-8px; background:rgba(255,255,255,.035); }
+@media (max-width:600px) { .chat-item-actions { opacity:.8; } .chat-item-action { width:30px; height:30px; } }
 .empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:var(--text-muted); opacity:.7; text-align:center; }
 .empty-state i { font-size:3rem; margin-bottom:15px; }
 .chat-item { display:flex; align-items:center; gap:15px; padding:15px; background:var(--card-bg); border-radius:15px; margin-bottom:10px; cursor:pointer; border:1px solid transparent; transition:all .15s ease; }
@@ -904,6 +915,7 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
     <div style="display:flex;gap:10px;align-items:center;">
       <button type="button" class="theme-btn home-tools-btn" id="notifications-btn" title="Notifications"><i class="fa-solid fa-inbox"></i><span class="home-tools-badge" id="notifications-badge">0</span></button>
       <button type="button" class="theme-btn home-tools-btn" id="global-search-btn" title="Search all messages"><i class="fa-solid fa-magnifying-glass"></i></button>
+      <button type="button" class="theme-btn home-tools-btn" id="archived-chats-btn" title="Archived chats" aria-label="Show archived chats"><i class="fa-solid fa-box-archive"></i></button>
       <button type="button" class="theme-btn theme-toggle-btn" title="Change Theme">
         <i class="fa-solid fa-palette theme-icon"></i>
       </button>
@@ -1539,6 +1551,8 @@ let currentChatFriend = '';
 let recentChatsLoadToken = 0;
 let recentChatsRefreshTimer = null;
 let recentChatsRenderSignature = '';
+let chatPreferences = {};
+let showArchivedChats = false;
 let homeMessageSubscription = null;
 let homeMessageRetryTimer = null;
 let homeRecentPollTimer = null;
@@ -2160,10 +2174,12 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   }
   currentUser = data.username || uv;
   currentAccountData = data;
+  showArchivedChats = false;
   loadNotificationsForUser();
   document.getElementById('welcome-text').innerText = t('home.welcome') + currentUser;
   authScreen.classList.remove('active');
   homeScreen.classList.add('active');
+  loadChatPreferences();
   startUsageHeartbeat(); startOnlinePresence(); setupApprovedDirectorySubscription(); subscribeHomeMessageFeed(); loadRecentChats(); loadMyProfile();
   initMazenHiddenChatControls();
   setupHiddenChatVisibilitySubscription();
@@ -3143,6 +3159,32 @@ function autoResizeMessageInput() {
 }
 
 // ═══════ Recent Chats ═══════
+function chatPrefsKey() { return `chat-preferences-${currentUser}`; }
+function loadChatPreferences() {
+  try { chatPreferences = JSON.parse(localStorage.getItem(chatPrefsKey()) || '{}') || {}; } catch(e) { chatPreferences = {}; }
+}
+function saveChatPreferences() { try { localStorage.setItem(chatPrefsKey(), JSON.stringify(chatPreferences)); } catch(e){} }
+function getChatPreference(friend) { return chatPreferences[String(friend).toLowerCase()] || {}; }
+function updateChatPreference(friend, patch) {
+  const key = String(friend).toLowerCase();
+  chatPreferences[key] = { ...getChatPreference(friend), ...patch };
+  saveChatPreferences();
+  recentChatsRenderSignature = '';
+  scheduleRecentChatsRefresh(0);
+}
+function toggleChatPreference(friend, field) {
+  const pref = getChatPreference(friend);
+  updateChatPreference(friend, { [field]: !pref[field] });
+}
+function renderChatActions(friend) {
+  const p = getChatPreference(friend);
+  const encoded = encodeURIComponent(friend);
+  return `<div class="chat-item-actions" onclick="event.stopPropagation()" aria-label="Chat actions">
+    <button type="button" class="chat-item-action ${p.pinned ? 'active' : ''}" title="${p.pinned ? 'Unpin' : 'Pin'}" aria-label="${p.pinned ? 'Unpin' : 'Pin'} chat" onclick="toggleChatPreference(decodeURIComponent('${encoded}'),'pinned')"><i class="fa-solid fa-thumbtack"></i></button>
+    <button type="button" class="chat-item-action ${p.muted ? 'active' : ''}" title="${p.muted ? 'Unmute' : 'Mute'}" aria-label="${p.muted ? 'Unmute' : 'Mute'} chat" onclick="toggleChatPreference(decodeURIComponent('${encoded}'),'muted')"><i class="fa-solid fa-${p.muted ? 'bell-slash' : 'bell'}"></i></button>
+    <button type="button" class="chat-item-action ${p.archived ? 'active' : ''}" title="${p.archived ? 'Unarchive' : 'Archive'}" aria-label="${p.archived ? 'Unarchive' : 'Archive'} chat" onclick="toggleChatPreference(decodeURIComponent('${encoded}'),'archived')"><i class="fa-solid fa-${p.archived ? 'box-open' : 'box-archive'}"></i></button>
+  </div>`;
+}
 function scheduleRecentChatsRefresh(delay = 220) {
   if (!currentUser || recentChatsRefreshTimer) return;
   recentChatsRefreshTimer = setTimeout(() => {
@@ -3160,6 +3202,8 @@ function subscribeHomeMessageFeed() {
       const me = String(currentUser).toLowerCase();
       if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
       if (chatScreen?.classList.contains('active')) return;
+      const friend = String(row.sender || '').toLowerCase() === me ? row.receiver : row.sender;
+      if (getChatPreference(friend).archived) updateChatPreference(friend, { archived:false });
       scheduleRecentChatsRefresh();
     })
     .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => {
@@ -3208,15 +3252,17 @@ async function loadRecentChats() {
     if (!uniqueFriends.has(key)) uniqueFriends.set(key, name);
   });
   const uniqueArr = Array.from(uniqueFriends.values());
+  const visibleArr = uniqueArr.filter(f => showArchivedChats ? getChatPreference(f).archived : !getChatPreference(f).archived);
+  visibleArr.sort((a, b) => Number(!!getChatPreference(b).pinned) - Number(!!getChatPreference(a).pinned));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
-  if (uniqueArr.length === 0) {
+  if (visibleArr.length === 0) {
     if (recentChatsRenderSignature !== 'empty') {
       chatList.innerHTML = `<div class="empty-state"><i class="fa-regular fa-comments"></i><p>${t('home.no_chats')}</p></div>`;
       recentChatsRenderSignature = 'empty';
     }
     return;
   }
-  const arr = uniqueArr;
+  const arr = visibleArr;
   const fp = await fetchProfilesFor(arr);
   const last = {}, unread = {};
   await Promise.all(arr.map(async f => {
@@ -3232,7 +3278,7 @@ async function loadRecentChats() {
   }));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
   unreadCounts = Object.assign({}, unreadCounts, unread);
-  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '']));
+  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '', getChatPreference(f)]));
   if (renderSignature === recentChatsRenderSignature) { updateTitleBadge(); return; }
   recentChatsRenderSignature = renderSignature;
   chatList.innerHTML = '';
@@ -3270,7 +3316,7 @@ async function loadRecentChats() {
         ${preview}
         <span class="chat-item-badge" style="background:var(--accent-color);color:#fff;font-size:.68rem;font-weight:800;min-width:19px;height:19px;border-radius:10px;display:${n ? 'flex' : 'none'};align-items:center;justify-content:center;padding:0 6px;flex:none;">${n > 99 ? '99+' : n}</span>
       </div>
-    </div>`;
+    </div>${renderChatActions(f)}`;
     chatList.appendChild(d);
   });
   updateTitleBadge();
@@ -3468,8 +3514,10 @@ function handleIncomingMessage(m) {
   } else if (!isMine) {
     unreadCounts[friend] = (unreadCounts[friend] || 0) + 1;
     updateFriendBadge(friend);
-    pushNotification(`New message from ${friend}`, getMessagePayload(m).text || 'New message', 'fa-comment');
-    playNotifySound();
+    if (!getChatPreference(friend).muted) {
+      pushNotification(`New message from ${friend}`, getMessagePayload(m).text || 'New message', 'fa-comment');
+      playNotifySound();
+    }
   }
 }
 
@@ -3706,6 +3754,27 @@ function renderPoll(p, mid) {
 }
 
 // ═══════ Send Message ═══════
+function showFailedOutgoingMessage(text, replyPayload = null) {
+  const id = `failed-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
+  const targetFriend = currentChatFriend;
+  const group = document.createElement('div');
+  group.className = 'msg-group me failed-message';
+  group.dataset.failedId = id;
+  group.innerHTML = `<div class="bubble"><span>${escapeHtml(text)}</span><span class="msg-meta">${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span><div class="message-send-failed"><i class="fa-solid fa-circle-exclamation"></i><span>Failed to send</span><button type="button" class="message-retry-btn">Retry</button></div></div>`;
+  group.querySelector('.message-retry-btn').onclick = async () => {
+    const btn = group.querySelector('.message-retry-btn');
+    btn.disabled = true; btn.textContent = '...';
+    const c = getSupabase();
+    const payload = replyPayload ? { type:'text', text, reply:replyPayload } : text;
+    const { data, error } = c ? await c.from('private_messages').insert([{ sender:currentUser, receiver:targetFriend, content:typeof payload === 'string' ? payload : JSON.stringify(payload) }]).select().maybeSingle() : { data:null, error:new Error('Offline') };
+    if (error) { btn.disabled = false; btn.textContent = 'Retry'; toast('Still offline. Try again.', 'error'); return; }
+    group.remove();
+    if (data) addMessageToScreen(data);
+    forceScrollBottom();
+  };
+  chatBox.appendChild(group);
+  forceScrollBottom();
+}
 async function sendMessage() {
   const text = msgInput.value.trim();
   if (!text || !currentChatFriend) return;
@@ -3734,7 +3803,11 @@ async function sendMessage() {
     : text;
   const content = typeof payload === 'string' ? payload : JSON.stringify(payload);
   const { data, error } = await c.from('private_messages').insert([{ sender: currentUser, receiver: currentChatFriend, content }]).select().maybeSingle();
-  if (error) { toast(t('message.error.send') + error.message, 'error'); return; }
+  if (error) {
+    showFailedOutgoingMessage(text, pendingReply ? { id: pendingReply.id, name: pendingReply.name, snippet: pendingReply.snippet } : null);
+    toast('Message was not sent. You can retry it.', 'error');
+    return;
+  }
   msgInput.value = '';
   toggleSendBtn();
   clearReply();
@@ -4441,9 +4514,11 @@ async function createPoll() {
 async function sendStructuredMessage(payload) {
   if (!currentChatFriend) return false;
   const c = getSupabase(); if (!c) return false;
-  const { error } = await c.from('private_messages').insert([{ sender: currentUser, receiver: currentChatFriend, content: JSON.stringify(payload) }]);
+  const { data, error } = await c.from('private_messages').insert([{ sender: currentUser, receiver: currentChatFriend, content: JSON.stringify(payload) }]).select().maybeSingle();
   if (error) { toast(t('message.error.send') + error.message, 'error'); return false; }
   playSendSound();
+  if (data && chatScreen.classList.contains('active') && !chatBox.querySelector(`[data-message-id="${CSS.escape(String(data.id))}"]`)) addMessageToScreen(data);
+  forceScrollBottom();
   return true;
 }
 
@@ -4927,8 +5002,28 @@ function closeDashboard() { const m=document.getElementById('dashboard-modal'); 
 document.getElementById('search-username')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') startNewChat();
 });
+document.getElementById('archived-chats-btn')?.addEventListener('click', () => {
+  showArchivedChats = !showArchivedChats;
+  const btn = document.getElementById('archived-chats-btn');
+  if (btn) { btn.classList.toggle('active', showArchivedChats); btn.title = showArchivedChats ? 'Show active chats' : 'Archived chats'; }
+  recentChatsRenderSignature = '';
+  loadRecentChats();
+});
 document.getElementById('chat-search-input')?.addEventListener('input', runChatSearch);
 document.getElementById('global-search-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runGlobalSearch(); } });
+chatScreen?.addEventListener('dragover', e => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) { e.preventDefault(); chatScreen.classList.add('drag-upload-ready'); } });
+chatScreen?.addEventListener('dragleave', e => { if (!chatScreen.contains(e.relatedTarget)) chatScreen.classList.remove('drag-upload-ready'); });
+chatScreen?.addEventListener('drop', e => {
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault(); chatScreen.classList.remove('drag-upload-ready');
+  uploadMultipleFiles(e.dataTransfer.files);
+});
+msgInput?.addEventListener('paste', e => {
+  const image = [...(e.clipboardData?.items || [])].find(item => item.type.startsWith('image/'));
+  if (!image) return;
+  const file = image.getAsFile();
+  if (file) { e.preventDefault(); uploadAndSendFile(new File([file], `pasted-${Date.now()}.png`, {type:file.type})); }
+});
 
 // ═══════ PIN input Enter keys ═══════
 document.addEventListener('keydown', e => {
