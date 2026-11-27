@@ -1537,6 +1537,12 @@ let chatFilePickerWasHidden = false;
 let avatarUploadActive = false;
 let currentChatFriend = '';
 let recentChatsLoadToken = 0;
+let recentChatsRefreshTimer = null;
+let recentChatsRenderSignature = '';
+let homeMessageSubscription = null;
+let homeMessageRetryTimer = null;
+let homeRecentPollTimer = null;
+let hiddenChatPartnersKey = '';
 let heartbeatInterval = null;
 let messageSubscription = null;
 let messagePollTimer = null;
@@ -2158,12 +2164,22 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   document.getElementById('welcome-text').innerText = t('home.welcome') + currentUser;
   authScreen.classList.remove('active');
   homeScreen.classList.add('active');
-  startUsageHeartbeat(); startOnlinePresence(); setupApprovedDirectorySubscription(); loadRecentChats(); loadMyProfile();
+  startUsageHeartbeat(); startOnlinePresence(); setupApprovedDirectorySubscription(); subscribeHomeMessageFeed(); loadRecentChats(); loadMyProfile();
   initMazenHiddenChatControls();
   setupHiddenChatVisibilitySubscription();
   refreshMazenHiddenChatControls();
   if (hiddenChatPollTimer) clearInterval(hiddenChatPollTimer);
-  hiddenChatPollTimer = setInterval(() => { refreshHiddenChatPartners().then(() => loadRecentChats()); }, 5000);
+  if (homeRecentPollTimer) clearInterval(homeRecentPollTimer);
+  hiddenChatPartnersKey = [...hiddenChatPartners].sort().join('|');
+  hiddenChatPollTimer = setInterval(async () => {
+    const before = hiddenChatPartnersKey;
+    await refreshHiddenChatPartners();
+    hiddenChatPartnersKey = [...hiddenChatPartners].sort().join('|');
+    if (before !== hiddenChatPartnersKey) loadRecentChats();
+  }, 5000);
+  homeRecentPollTimer = setInterval(() => {
+    if (currentUser && homeScreen?.classList.contains('active')) scheduleRecentChatsRefresh(0);
+  }, 8000);
   setupAccountStatusListener(data.id); startAutoLock();
   if (bindRes?.justBound) setTimeout(() => toast('This device is now bound to your account', 'success', 4000), 800);
 }
@@ -2250,10 +2266,10 @@ function setupApprovedDirectorySubscription() {
   approvedDirectorySubscription = c.channel(`approved_directory_${currentUser}`)
     .on('postgres_changes', { event:'INSERT', schema:'public', table:'approved_user_directory' }, p => {
       const username = String(p.new?.username || '');
-      if (username && username.toLowerCase() !== String(currentUser).toLowerCase()) loadRecentChats();
+      if (username && username.toLowerCase() !== String(currentUser).toLowerCase()) scheduleRecentChatsRefresh();
     })
-    .on('postgres_changes', { event:'DELETE', schema:'public', table:'approved_user_directory' }, () => loadRecentChats())
-    .subscribe(status => { if (status === 'SUBSCRIBED') loadRecentChats(); });
+    .on('postgres_changes', { event:'DELETE', schema:'public', table:'approved_user_directory' }, () => scheduleRecentChatsRefresh())
+    .subscribe(status => { if (status === 'SUBSCRIBED') scheduleRecentChatsRefresh(); });
 }
 function startUsageHeartbeat() {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
@@ -2337,10 +2353,15 @@ function lockAppNow() {
   try {
     const c = getSupabase();
     if (messageSubscription && c) { c.removeChannel(messageSubscription); messageSubscription = null; }
+    if (homeMessageSubscription && c) { c.removeChannel(homeMessageSubscription); homeMessageSubscription = null; }
     if (pollVoteSubscription && c) { c.removeChannel(pollVoteSubscription); pollVoteSubscription = null; }
     if (presenceChannel && c) { c.removeChannel(presenceChannel); presenceChannel = null; }
     if (approvedDirectorySubscription && c) { c.removeChannel(approvedDirectorySubscription); approvedDirectorySubscription = null; }
   } catch(e){}
+  if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer);
+  if (recentChatsRefreshTimer) clearTimeout(recentChatsRefreshTimer);
+  if (homeRecentPollTimer) clearInterval(homeRecentPollTimer);
+  homeMessageRetryTimer = recentChatsRefreshTimer = homeRecentPollTimer = null;
   try {
     chatScreen.classList.remove('active');
     homeScreen.classList.remove('active');
@@ -2349,6 +2370,7 @@ function lockAppNow() {
   currentUser = '';
   currentAccountData = null;
   currentChatFriend = '';
+  recentChatsRenderSignature = '';
   _autoLockActive = false;
   try { goBackToPasscode(); } catch(e){}
   setTimeout(() => {
@@ -2767,10 +2789,17 @@ async function logout() {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   if (hiddenChatPollTimer) clearInterval(hiddenChatPollTimer);
   hiddenChatPollTimer = null;
+  if (homeRecentPollTimer) clearInterval(homeRecentPollTimer);
+  if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer);
+  if (recentChatsRefreshTimer) clearTimeout(recentChatsRefreshTimer);
+  homeRecentPollTimer = homeMessageRetryTimer = recentChatsRefreshTimer = null;
+  if (homeMessageSubscription && c) { try { await c.removeChannel(homeMessageSubscription); } catch(e){} }
+  homeMessageSubscription = null;
   if (hiddenChatVisibilityChannel && c) { try { await c.removeChannel(hiddenChatVisibilityChannel); } catch(e) {} }
   hiddenChatVisibilityChannel = null;
   messageSubscription = userStatusSubscription = requestSubscription = approvedDirectorySubscription = pollVoteSubscription = presenceChannel = null;
   currentUser = ''; currentAccountData = null; currentChatFriend = '';
+  recentChatsRenderSignature = '';
   unreadCounts = {}; msgCache.clear();
   closeSettings(); closeRequestsModal();
   try { clearReply(); } catch(e){}
@@ -3114,6 +3143,38 @@ function autoResizeMessageInput() {
 }
 
 // ═══════ Recent Chats ═══════
+function scheduleRecentChatsRefresh(delay = 220) {
+  if (!currentUser || recentChatsRefreshTimer) return;
+  recentChatsRefreshTimer = setTimeout(() => {
+    recentChatsRefreshTimer = null;
+    if (currentUser && homeScreen?.classList.contains('active')) loadRecentChats();
+  }, delay);
+}
+function subscribeHomeMessageFeed() {
+  const c = getSupabase();
+  if (!c || !currentUser) return;
+  if (homeMessageSubscription) { try { c.removeChannel(homeMessageSubscription); } catch(e){} }
+  homeMessageSubscription = c.channel(`home_messages_${currentUser}`)
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'private_messages' }, p => {
+      const row = p.new || {};
+      const me = String(currentUser).toLowerCase();
+      if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
+      if (chatScreen?.classList.contains('active')) return;
+      scheduleRecentChatsRefresh();
+    })
+    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => {
+      const row = p.new || {};
+      const me = String(currentUser).toLowerCase();
+      if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
+      if (!chatScreen?.classList.contains('active')) scheduleRecentChatsRefresh();
+    })
+    .subscribe(status => {
+      if (status === 'SUBSCRIBED') { if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer); homeMessageRetryTimer = null; }
+      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentUser && !homeMessageRetryTimer) {
+        homeMessageRetryTimer = setTimeout(() => { homeMessageRetryTimer = null; subscribeHomeMessageFeed(); }, 2500);
+      }
+    });
+}
 async function loadRecentChats() {
   if (!currentUser) return;
   const renderToken = ++recentChatsLoadToken;
@@ -3148,9 +3209,11 @@ async function loadRecentChats() {
   });
   const uniqueArr = Array.from(uniqueFriends.values());
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
-  chatList.innerHTML = '';
   if (uniqueArr.length === 0) {
-    chatList.innerHTML = `<div class="empty-state"><i class="fa-regular fa-comments"></i><p>${t('home.no_chats')}</p></div>`;
+    if (recentChatsRenderSignature !== 'empty') {
+      chatList.innerHTML = `<div class="empty-state"><i class="fa-regular fa-comments"></i><p>${t('home.no_chats')}</p></div>`;
+      recentChatsRenderSignature = 'empty';
+    }
     return;
   }
   const arr = uniqueArr;
@@ -3169,6 +3232,10 @@ async function loadRecentChats() {
   }));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
   unreadCounts = Object.assign({}, unreadCounts, unread);
+  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '']));
+  if (renderSignature === recentChatsRenderSignature) { updateTitleBadge(); return; }
+  recentChatsRenderSignature = renderSignature;
+  chatList.innerHTML = '';
   arr.forEach(f => {
     const d = document.createElement('div');
     d.className = 'chat-item';
