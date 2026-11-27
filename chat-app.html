@@ -375,6 +375,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 	.theme-dot.telegram { background:linear-gradient(135deg,#5eaad7,#3a8cbf); }
 	.theme-dot.future-midnight { background:linear-gradient(135deg,#8ff7dc,#72b6ff 50%,#aa78ff); }
 .theme-dot.ig2 { background:linear-gradient(135deg,#2ce7ed,#4964ff 52%,#a52cff); }
+.theme-dot.blue-black { background:linear-gradient(135deg,#2864f0 0 50%,#202020 50% 100%); }
 .theme-option-name { flex:1; font-size:.8rem; font-weight:700; }
 .theme-option-check { opacity:0; font-size:.8rem; }
 .theme-option.active .theme-option-check { opacity:1; }
@@ -793,6 +794,42 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 :root[data-theme="ig2"] .send-btn { color:#fff; background:linear-gradient(135deg,#39dce8,#743cff); }
 :root[data-theme="ig2"] .reply-bar { background:rgba(28,27,89,.9); border-inline-start-color:#50dce8; }
 :root[data-theme="ig2"] #pinned-bar { background:rgba(13,15,66,.8); }
+:root[data-theme="blue-black"] {
+  --bg-main:#000; --bg-radial:#000; --card-bg:#202020; --accent-color:#2f70ff;
+  --accent-gradient:linear-gradient(135deg,#1769ff 0%,#3f5dff 100%);
+  --glass-border:rgba(255,255,255,.10); --text-main:#f5f5f5; --text-muted:#a6a6a6;
+  --glow-effect:0 0 18px rgba(47,112,255,.22); --msg-me-shadow:0 3px 12px rgba(24,93,255,.22);
+  --msg-me-bg:#2864f0; --msg-other-bg:#202020; --composer-bg:#171717; --header-bg:#000;
+  --chat-bg:#000; --bubble-me-radius:25px 25px 6px 25px; --bubble-other-radius:25px 25px 25px 6px;
+  --font-primary:var(--user-font,'Cairo'),-apple-system,sans-serif;
+  --status-online:#35d07f; --input-bg:#202020; --checkmark-color:#a9c4ff;
+}
+:root[data-theme="blue-black"] body { background:#000; }
+:root[data-theme="blue-black"] .header { background:#000; border-bottom:1px solid rgba(255,255,255,.10); box-shadow:0 4px 18px rgba(0,0,0,.5); }
+:root[data-theme="blue-black"] .chat-box { background:#000; padding-inline:16px; gap:7px; }
+:root[data-theme="blue-black"] .msg-group { max-width:min(82%,560px); }
+:root[data-theme="blue-black"] .msg-group .bubble { border:0; box-shadow:none; }
+:root[data-theme="blue-black"] .msg-group.me .bubble { background:#2864f0; color:#fff; border-radius:25px 25px 6px 25px; box-shadow:0 3px 12px rgba(24,93,255,.22); }
+:root[data-theme="blue-black"] .msg-group.other .bubble { background:#202020; color:#f5f5f5; border-radius:25px 25px 25px 6px; }
+:root[data-theme="blue-black"] .msg-group .msg-meta { color:rgba(255,255,255,.68); }
+:root[data-theme="blue-black"] .msg-group.me .msg-meta { color:rgba(255,255,255,.74); }
+:root[data-theme="blue-black"] .message-sender-name { color:#aebdff; }
+:root[data-theme="blue-black"] .quoted { border-inline-start:0; background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.08); border-radius:13px; padding:8px 10px; }
+:root[data-theme="blue-black"] .reply-bar { background:#202020; border:0; border-inline-start:0; border-radius:15px; box-shadow:none; }
+:root[data-theme="blue-black"] .reply-content b { color:#82a5ff; }
+:root[data-theme="blue-black"] .reply-cancel { background:rgba(255,255,255,.08); color:#cbd5e1; }
+:root[data-theme="blue-black"] .input-container { background:#000; border-top:0; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
+:root[data-theme="blue-black"] .input-wrapper { background:#202020; border:0; border-radius:25px; min-height:48px; }
+:root[data-theme="blue-black"] .attach-btn, :root[data-theme="blue-black"] .mic-btn { color:#fff; }
+:root[data-theme="blue-black"] .attach-btn:hover, :root[data-theme="blue-black"] .mic-btn:hover { color:#70a0ff; background:rgba(255,255,255,.08); }
+:root[data-theme="blue-black"] .send-btn { color:#fff; background:#2864f0; border-radius:50%; }
+:root[data-theme="blue-black"] .attachment-menu { background:#202020; border-color:rgba(255,255,255,.12); }
+:root[data-theme="blue-black"] .attachment-option { background:#292929; }
+:root[data-theme="blue-black"] .attachment-option i { color:#70a0ff; }
+:root[data-theme="blue-black"] .chat-header-actions > #chat-starred-btn { color:#70a0ff; }
+:root[data-theme="blue-black"] .chat-header-actions > #chat-call-btn { color:#fff; }
+:root[data-theme="blue-black"] .star-badge, :root[data-theme="blue-black"] .swipe-reply-icon { display:none !important; }
+:root[data-theme="blue-black"] .chat-user-name::after { content:none !important; }
 #fs-toggle-btn:active { transform: scale(.92); }
 #fs-toggle-btn { position:fixed; top:max(12px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right)); z-index:1000; width:42px; height:42px; display:flex; align-items:center; justify-content:center; border:1px solid var(--glass-border); border-radius:50%; background:var(--card-bg); color:var(--text-muted); cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.28); -webkit-tap-highlight-color:transparent; }
 #fs-toggle-btn:hover { color: var(--accent-color); border-color: var(--accent-color); }
@@ -1243,6 +1280,7 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
   <button type="button" class="theme-option" data-theme-option="telegram"><span class="theme-dot telegram"><i class="fa-brands fa-telegram"></i></span><span class="theme-option-name">Telegram</span><i class="fa-solid fa-check theme-option-check"></i></button>
   <button type="button" class="theme-option" data-theme-option="future-midnight"><span class="theme-dot future-midnight"><i class="fa-solid fa-moon"></i></span><span class="theme-option-name">Future Midnight</span><i class="fa-solid fa-check theme-option-check"></i></button>
   <button type="button" class="theme-option" data-theme-option="ig2"><span class="theme-dot ig2"><i class="fa-solid fa-star"></i></span><span class="theme-option-name">IG2</span><i class="fa-solid fa-check theme-option-check"></i></button>
+  <button type="button" class="theme-option" data-theme-option="blue-black"><span class="theme-dot blue-black"><i class="fa-solid fa-circle-half-stroke"></i></span><span class="theme-option-name">Blue &amp; Black</span><i class="fa-solid fa-check theme-option-check"></i></button>
 </div>
 
 <!-- ═══════ Watch Together Room ═══════ -->
@@ -1856,7 +1894,7 @@ function initLanguage() {
 }
 
 // ═══════ Theme ═══════
-const THEME_LIST = ['crimson','whatsapp','instagram','neon','mono','light','telegram','future-midnight','ig2'];
+const THEME_LIST = ['crimson','whatsapp','instagram','neon','mono','light','telegram','future-midnight','ig2','blue-black'];
 function setTheme(theme) {
   if (!THEME_LIST.includes(theme)) theme = 'crimson';
   localStorage.setItem('private-chat-theme', theme);
