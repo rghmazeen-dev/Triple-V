@@ -2551,7 +2551,7 @@ async function hideMazenChat() {
   const { data, error } = await c.rpc('hide_private_chat', { p_actor: currentUser, p_target: target });
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can hide chats.', 'error'); return; }
   await refreshHiddenChatPartners();
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) { currentChatFriend = ''; chatScreen.classList.remove('active'); homeScreen.classList.add('active'); }
+  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) closeHiddenChatIfOpen(currentChatFriend);
   broadcastHiddenChatVisibility(target, 'hidden');
   await loadRecentChats(); await refreshMazenHiddenChatControls();
   setMazenHiddenChatStatus(`Chat with ${target} is hidden for both accounts.`, 'success');
@@ -2575,6 +2575,8 @@ function initMazenHiddenChatControls() {
 function closeHiddenChatIfOpen(target) {
   if (!currentChatFriend || String(currentChatFriend).toLowerCase() !== String(target).toLowerCase()) return;
   currentChatFriend = '';
+  try { closeStarredRoom(); } catch(e) {}
+  try { msgCache.clear(); chatBox.innerHTML = ''; } catch(e) {}
   chatScreen.classList.remove('active');
   homeScreen.classList.add('active');
 }
@@ -4099,12 +4101,17 @@ async function loadStarredMessages() {
   if (!c || !currentUser) { if (room) room.innerHTML = '<div class="starred-room-empty">Sign in to view starred messages.</div>'; return; }
   const { data, error } = await c.from('message_stars').select('id,message_id,sender,receiver,snippet,content,created_at').eq('username', currentUser).order('created_at', { ascending:false }).limit(100);
   if (error) { if (room) room.innerHTML = '<div class="starred-room-empty">Could not load starred messages.</div>'; return; }
+  await refreshHiddenChatPartners();
+  const visibleStars = (data || []).filter(row => {
+    const other = String(row.sender || '').toLowerCase() === String(currentUser).toLowerCase() ? row.receiver : row.sender;
+    return !isHiddenChatPartner(other);
+  });
   starredMessageIds.clear();
-  (data || []).forEach(row => starredMessageIds.add(String(row.message_id)));
+  visibleStars.forEach(row => starredMessageIds.add(String(row.message_id)));
   document.querySelectorAll('.msg-group[data-message-id]').forEach(g => g.classList.toggle('starred', starredMessageIds.has(String(g.dataset.messageId))));
   if (!room) return;
-  if (!data?.length) { room.innerHTML = '<div class="starred-room-empty"><i class="fa-regular fa-star" style="font-size:2rem;color:#f7c948;display:block;margin-bottom:10px;"></i>No starred messages yet.</div>'; return; }
-  room.innerHTML = data.map(row => {
+  if (!visibleStars.length) { room.innerHTML = '<div class="starred-room-empty"><i class="fa-regular fa-star" style="font-size:2rem;color:#f7c948;display:block;margin-bottom:10px;"></i>No starred messages yet.</div>'; return; }
+  room.innerHTML = visibleStars.map(row => {
     const mine = String(row.sender).toLowerCase() === String(currentUser).toLowerCase();
     const text = row.content ? (getMessagePayload({content:row.content}).text || row.snippet || 'Saved message') : (row.snippet || 'Saved message');
     const author = mine ? 'You' : row.sender;
