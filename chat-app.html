@@ -1538,6 +1538,7 @@ function renderSecurityChallenge() {
 // ═══════ Global State ═══════
 let currentUser = '';
 let hiddenChatPartners = new Set();
+let hiddenChatCutoffs = new Map();
 let hiddenChatPollTimer = null;
 let hiddenChatVisibilityChannel = null;
 let currentAccountData = null;
@@ -2510,13 +2511,20 @@ function updatePinButtonIcon(friend) {
 // ═══════ Mazen hidden chats ═══════
 function isMazenAccount() { return String(currentUser || '').trim().toLowerCase() === 'mazen'; }
 function isHiddenChatPartner(friend) { return hiddenChatPartners.has(String(friend || '').trim().toLowerCase()); }
+function hiddenCutoffFor(friend) { return hiddenChatCutoffs.get(String(friend || '').trim().toLowerCase()) || null; }
+function isOldHiddenMessage(friend, createdAt) {
+  const cutoff = hiddenCutoffFor(friend);
+  if (!cutoff || !createdAt) return false;
+  return Date.parse(createdAt) <= Date.parse(cutoff);
+}
 async function refreshHiddenChatPartners() {
   const c = getSupabase();
-  if (!c || !currentUser) { hiddenChatPartners = new Set(); return hiddenChatPartners; }
+  if (!c || !currentUser) { hiddenChatPartners = new Set(); hiddenChatCutoffs = new Map(); return hiddenChatPartners; }
   try {
-    const { data, error } = await c.rpc('get_hidden_chat_partners', { p_username: currentUser });
+    const { data, error } = await c.rpc('get_hidden_chat_cutoffs', { p_username: currentUser });
     if (error) throw error;
     hiddenChatPartners = new Set((data || []).map(row => String(row.username || '').trim().toLowerCase()).filter(Boolean));
+    hiddenChatCutoffs = new Map((data || []).map(row => [String(row.username || '').trim().toLowerCase(), row.hidden_at]).filter(row => row[0] && row[1]));
   } catch (error) { console.error('Hidden chat visibility could not be loaded:', error); }
   return hiddenChatPartners;
 }
@@ -2553,6 +2561,7 @@ async function hideMazenChat() {
   // Apply the state locally before the RPC refresh/broadcast round-trip so an
   // already-open conversation is cleared immediately and cannot repaint old rows.
   hiddenChatPartners.add(String(target).trim().toLowerCase());
+  hiddenChatCutoffs.set(String(target).trim().toLowerCase(), new Date().toISOString());
   clearHiddenChatIfOpen(target);
   await refreshHiddenChatPartners();
   broadcastHiddenChatVisibility(target, 'hidden');
@@ -2567,6 +2576,7 @@ async function restoreMazenChat() {
   const { data, error } = await c.rpc('unhide_private_chat', { p_actor: currentUser, p_target: target });
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can restore chats.', 'error'); return; }
   hiddenChatPartners.delete(String(target).trim().toLowerCase());
+  hiddenChatCutoffs.delete(String(target).trim().toLowerCase());
   broadcastHiddenChatVisibility(target, 'visible');
   await refreshHiddenChatPartners(); await loadRecentChats(); await refreshMazenHiddenChatControls();
   setMazenHiddenChatStatus(`Messages with ${target} are restored for both accounts.`, 'success');
@@ -2582,7 +2592,7 @@ function clearHiddenChatIfOpen(target) {
   try {
     msgCache.clear();
     starredMessageIds.clear();
-    chatBox.innerHTML = `<div class="empty-chat-message hidden-messages-placeholder" style="text-align:center;color:var(--text-muted);margin-top:20px;">Messages are currently hidden for this conversation.</div>`;
+    chatBox.innerHTML = '';
     const pinBar = document.getElementById('pinned-bar');
     if (pinBar) pinBar.classList.remove('show');
     pinnedMessageId = null;
@@ -2601,7 +2611,7 @@ function setupHiddenChatVisibilitySubscription() {
       if (!concernsThisUser) return;
       refreshHiddenChatPartners().then(() => {
         const friend = isMazen ? target : 'Mazen';
-        if (action === 'hidden') clearHiddenChatIfOpen(friend);
+        if (action === 'hidden' && currentChatFriend && String(currentChatFriend).toLowerCase() === String(friend).toLowerCase()) openChat(currentChatFriend);
         else if (currentChatFriend && String(currentChatFriend).toLowerCase() === String(friend).toLowerCase()) openChat(currentChatFriend);
         loadRecentChats();
         if (isMazen) refreshMazenHiddenChatControls();
@@ -3294,10 +3304,15 @@ async function loadRecentChats() {
     try {
       const { data: lm } = await c.from('private_messages').select('content,created_at,sender').or(pairFilter(f)).order('created_at', { ascending: false }).limit(1);
       const hidden = isHiddenChatPartner(f);
-      last[f] = hidden ? null : (lm && lm[0] ? lm[0] : null);
+      last[f] = hidden
+        ? (lm && lm[0] && !isOldHiddenMessage(f, lm[0].created_at) ? lm[0] : null)
+        : (lm && lm[0] ? lm[0] : null);
       const seen = getSeen(f);
-      if (hidden) unread[f] = 0;
-      else if (seen) {
+      if (hidden && hiddenCutoffFor(f)) {
+        const { count } = await c.from('private_messages').select('id', { count:'exact', head:true })
+          .eq('sender', f).eq('receiver', currentUser).gt('created_at', hiddenCutoffFor(f));
+        unread[f] = count || 0;
+      } else if (seen) {
         const { count } = await c.from('private_messages').select('id', { count:'exact', head:true }).eq('sender', f).eq('receiver', currentUser).gt('created_at', seen);
         unread[f] = count || 0;
       } else unread[f] = unreadCounts[f] || 0;
@@ -3404,6 +3419,7 @@ async function startNewChat() {
 async function openChat(fn) {
   await refreshHiddenChatPartners();
   const messagesHidden = isHiddenChatPartner(fn);
+  const hiddenCutoff = hiddenCutoffFor(fn);
   if (isChatLocked(fn)) {
     const ok = await promptChatPin(fn);
     if (!ok) return;
@@ -3455,7 +3471,7 @@ async function openChat(fn) {
   const pinBar = document.getElementById('pinned-bar');
   if (pinBar) pinBar.classList.remove('show');
   if (messagesHidden) {
-    chatBox.innerHTML = `<div class="empty-chat-message hidden-messages-placeholder" style="text-align:center;color:var(--text-muted);margin-top:20px;">Messages are currently hidden for this conversation.</div>`;
+    chatBox.innerHTML = '';
   } else {
     loadPinnedMessage(fn);
   }
@@ -3468,19 +3484,18 @@ async function openChat(fn) {
   // On Android Chrome this can race the keyboard viewport resize and hide the
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
-  if (messagesHidden) {
-    latestMessageAt = null;
-  } else {
+  {
   const { data, error } = await c.from('private_messages').select('*').or(pairFilter(fn)).order('created_at', { ascending: false }).limit(PAGE_SIZE);
   if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
-  latestMessageAt = data && data.length ? data[0].created_at : new Date(Date.now() - 10000).toISOString();
+  const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
+  latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
   if (error) {
     console.error(error);
     chatBox.innerHTML = `<div style="text-align:center;color:#ff4d4d;margin-top:20px;">${t('chat.error.load')}</div>`;
-  } else if (data && data.length > 0) {
-    const arr = data.slice().reverse();
+  } else if (visibleData.length > 0) {
+    const arr = visibleData.slice().reverse();
     oldestLoadedAt = arr[0].created_at;
-    noMoreOlder = data.length < PAGE_SIZE;
+    noMoreOlder = visibleData.length < PAGE_SIZE;
     arr.forEach(addMessageToScreen);
     batchLoadExtras(arr);
     if (!noMoreOlder) prependLoadMoreChip();
@@ -3489,7 +3504,7 @@ async function openChat(fn) {
     setTimeout(settleAndScroll, 350);
     setTimeout(settleAndScroll, 800);
   } else {
-    chatBox.innerHTML = `<div class="empty-chat-message" style="text-align:center;color:var(--text-muted);margin-top:20px;">${t('chat.empty')} ${escapeHtml(currentChatFriend)}!</div>`;
+    chatBox.innerHTML = '';
   }
   }
 
@@ -3533,7 +3548,7 @@ function handleIncomingMessage(m) {
   const friend = isMine ? receiver : sender;
   const friendKey = friend.toLowerCase();
   if (!me || !friend || (isMine ? senderKey !== me : receiverKey !== me)) return;
-  if (isHiddenChatPartner(friend)) return;
+  if (isOldHiddenMessage(friend, m.created_at)) return;
   if (!isMine) recordLastSeen(friend, new Date(m.created_at).getTime() || Date.now());
   const createdAt = Date.parse(m.created_at || '');
   if (Number.isFinite(createdAt) && (!latestMessageAt || createdAt > Date.parse(latestMessageAt))) latestMessageAt = m.created_at;
@@ -3562,7 +3577,6 @@ function handleIncomingMessage(m) {
 
 async function pollConversationMessages(friend, loadToken) {
   if (!currentUser || !friend || String(currentChatFriend || '').toLowerCase() !== String(friend).toLowerCase() || !chatScreen.classList.contains('active')) return;
-  if (isHiddenChatPartner(friend)) return;
   if (messagePollInFlight.has(friend)) return;
   const c = getSupabase();
   if (!c) return;
@@ -3597,6 +3611,7 @@ async function pollConversationMessages(friend, loadToken) {
     (data || []).slice().reverse().forEach(message => {
       const createdAt = Date.parse(message.created_at || '');
       if (Number.isFinite(createdAt) && (!latestMessageAt || createdAt > Date.parse(latestMessageAt))) latestMessageAt = message.created_at;
+      if (isOldHiddenMessage(friend, message.created_at)) return;
       const exists = chatBox.querySelector(`[data-message-id="${CSS.escape(String(message.id))}"]`);
       if (exists) {
         handleUpdatedMessage(message);
@@ -3630,11 +3645,14 @@ async function loadOlderMessages() {
   const chip = document.getElementById('load-more-chip');
   if (chip) chip.innerText = '...';
   try {
-    const { data, error } = await c.from('private_messages').select('*').or(pairFilter(currentChatFriend)).lt('created_at', oldestLoadedAt).order('created_at', { ascending: false }).limit(PAGE_SIZE);
+    let olderQuery = c.from('private_messages').select('*').or(pairFilter(currentChatFriend)).lt('created_at', oldestLoadedAt);
+    const cutoff = hiddenCutoffFor(currentChatFriend);
+    if (cutoff) olderQuery = olderQuery.gt('created_at', cutoff);
+    const { data, error } = await olderQuery.order('created_at', { ascending: false }).limit(PAGE_SIZE);
     if (error) throw error;
     if (!data || data.length < PAGE_SIZE) noMoreOlder = true;
     if (data && data.length) {
-      const arr = data.slice().reverse();
+      const arr = data.filter(m => !isOldHiddenMessage(currentChatFriend, m.created_at)).slice().reverse();
       oldestLoadedAt = arr[0].created_at;
       const prevHeight = chatBox.scrollHeight;
       const prevTop = chatBox.scrollTop;
@@ -4133,7 +4151,7 @@ async function loadStarredMessages() {
   await refreshHiddenChatPartners();
   const visibleStars = (data || []).filter(row => {
     const other = String(row.sender || '').toLowerCase() === String(currentUser).toLowerCase() ? row.receiver : row.sender;
-    return !isHiddenChatPartner(other);
+    return !isOldHiddenMessage(other, row.created_at);
   });
   starredMessageIds.clear();
   visibleStars.forEach(row => starredMessageIds.add(String(row.message_id)));
@@ -4148,7 +4166,6 @@ async function loadStarredMessages() {
   }).join('');
 }
 async function toggleStarMessage(mid) {
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser) return;
   const key = String(mid);
   if (starredMessageIds.has(key)) {
@@ -4343,7 +4360,6 @@ async function recordPinHistory(action, row) {
   await c.from('chat_pin_history').insert([{ actor:currentUser, user_a:row.user_a, user_b:row.user_b, message_id:String(row.message_id), snippet:row.snippet || '', action }]);
 }
 async function pinMessage(mid) {
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
   try {
     const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
@@ -4364,7 +4380,6 @@ async function pinMessage(mid) {
   toast(t('msg.pinned_ok'), 'success');
 }
 async function unpinMessage() {
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
   try {
     const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
