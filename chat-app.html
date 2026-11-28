@@ -5486,7 +5486,9 @@ function returnToLabX() {
   if (currentUser) {
     try { lockAppNow(); } catch (e) { console.error('Session lock failed:', e); }
   }
-  const labUrl = new URL('./index.html', window.location.href);
+  // The chat route is /chat-app, so ./index.html can resolve to the wrong
+  // path on Pages. Lab X is always served from the site root.
+  const labUrl = new URL('/', window.location.origin);
   if (window.location.pathname !== labUrl.pathname) window.location.replace(labUrl.href);
 }
 
