@@ -3256,6 +3256,11 @@ async function loadRecentChats() {
     if (m.receiver !== currentUser) friends.add(m.receiver);
   });
   await refreshHiddenChatPartners();
+  // A hidden conversation is still a real contact. Keep every hidden partner
+  // in the list even if the directory/messages request is briefly stale.
+  hiddenChatPartners.forEach(friend => {
+    if (friend && friend !== String(currentUser).toLowerCase()) friends.add(friend);
+  });
   // Normalize names case-insensitively so directory/messages cannot create
   // two visual entries for the same contact (especially the default Mazen chat).
   const uniqueFriends = new Map();
@@ -3501,6 +3506,9 @@ async function openChat(fn) {
     });
 
   messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1500);
+  // Do not wait for Realtime's subscription callback. The REST fallback is
+  // the reliable path on mobile networks and must start immediately.
+  pollConversationMessages(fn, loadToken);
 
   if (pollVoteSubscription) c.removeChannel(pollVoteSubscription);
   pollVoteSubscription = c.channel(`pv_${currentUser}_${fn}`).on('postgres_changes',
@@ -3592,7 +3600,7 @@ async function pollConversationMessages(friend, loadToken) {
       const exists = chatBox.querySelector(`[data-message-id="${CSS.escape(String(message.id))}"]`);
       if (exists) {
         handleUpdatedMessage(message);
-      } else if ((message.sender === currentUser && message.receiver === friend) || (message.sender === friend && message.receiver === currentUser)) {
+      } else if ((String(message.sender).toLowerCase() === String(currentUser).toLowerCase() && String(message.receiver).toLowerCase() === String(friend).toLowerCase()) || (String(message.sender).toLowerCase() === String(friend).toLowerCase() && String(message.receiver).toLowerCase() === String(currentUser).toLowerCase())) {
         handleIncomingMessage(message);
       }
     });
