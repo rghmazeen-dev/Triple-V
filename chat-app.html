@@ -968,14 +968,14 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
     </div>
     <div class="settings-section" id="mazen-hidden-chats-section" style="display:none;">
       <button type="button" class="settings-section-header" data-toggle-section="mazen-hidden-chats-section-body">
-        <span>Hidden chats</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i>
+        <span>Hidden messages</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i>
       </button>
       <div class="settings-section-body" id="mazen-hidden-chats-section-body">
-        <div class="profile-save-status" style="text-align:right;margin-bottom:8px;">Hide a chat for both people. Messages are kept and can be restored.</div>
-        <select id="mazen-hide-chat-select" class="profile-name-input"><option value="">Choose a person to hide</option></select>
-        <button type="button" class="profile-save-btn" id="mazen-hide-chat-btn" style="margin-top:8px;"><i class="fa-solid fa-eye-slash"></i> Hide chat for both</button>
-        <select id="mazen-restore-chat-select" class="profile-name-input" style="margin-top:12px;"><option value="">Choose a hidden chat</option></select>
-        <button type="button" class="secondary-btn" id="mazen-restore-chat-btn" style="width:100%;margin-top:8px;"><i class="fa-solid fa-eye"></i> Show chat again</button>
+        <div class="profile-save-status" style="text-align:right;margin-bottom:8px;">Hide all messages for both people. The contact stays visible, messages and Stars are kept and can be restored.</div>
+        <select id="mazen-hide-chat-select" class="profile-name-input"><option value="">Choose a person</option></select>
+        <button type="button" class="profile-save-btn" id="mazen-hide-chat-btn" style="margin-top:8px;"><i class="fa-solid fa-eye-slash"></i> Hide messages for both</button>
+        <select id="mazen-restore-chat-select" class="profile-name-input" style="margin-top:12px;"><option value="">Choose hidden messages</option></select>
+        <button type="button" class="secondary-btn" id="mazen-restore-chat-btn" style="width:100%;margin-top:8px;"><i class="fa-solid fa-eye"></i> Restore messages</button>
         <div class="profile-save-status" id="mazen-hidden-chat-status" role="status" aria-live="polite"></div>
       </div>
     </div>
@@ -2541,7 +2541,7 @@ async function refreshMazenHiddenChatControls() {
   const all = (data || []).map(row => String(row.username || '').trim()).filter(name => name && name.toLowerCase() !== 'mazen');
   const hidden = all.filter(name => isHiddenChatPartner(name));
   setSelectOptions(document.getElementById('mazen-hide-chat-select'), all.filter(name => !isHiddenChatPartner(name)), 'Choose a person to hide');
-  setSelectOptions(document.getElementById('mazen-restore-chat-select'), hidden, hidden.length ? 'Choose a hidden chat' : 'No hidden chats');
+  setSelectOptions(document.getElementById('mazen-restore-chat-select'), hidden, hidden.length ? 'Choose a hidden chat' : 'No hidden messages');
 }
 async function hideMazenChat() {
   if (!isMazenAccount()) return;
@@ -2551,10 +2551,10 @@ async function hideMazenChat() {
   const { data, error } = await c.rpc('hide_private_chat', { p_actor: currentUser, p_target: target });
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can hide chats.', 'error'); return; }
   await refreshHiddenChatPartners();
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) closeHiddenChatIfOpen(currentChatFriend);
+  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) clearHiddenChatIfOpen(currentChatFriend);
   broadcastHiddenChatVisibility(target, 'hidden');
   await loadRecentChats(); await refreshMazenHiddenChatControls();
-  setMazenHiddenChatStatus(`Chat with ${target} is hidden for both accounts.`, 'success');
+  setMazenHiddenChatStatus(`Messages with ${target} are hidden for both accounts.`, 'success');
 }
 async function restoreMazenChat() {
   if (!isMazenAccount()) return;
@@ -2565,20 +2565,24 @@ async function restoreMazenChat() {
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can restore chats.', 'error'); return; }
   broadcastHiddenChatVisibility(target, 'visible');
   await refreshHiddenChatPartners(); await loadRecentChats(); await refreshMazenHiddenChatControls();
-  setMazenHiddenChatStatus(`Chat with ${target} is visible again for both accounts.`, 'success');
+  setMazenHiddenChatStatus(`Messages with ${target} are restored for both accounts.`, 'success');
 }
 function initMazenHiddenChatControls() {
   const hideBtn = document.getElementById('mazen-hide-chat-btn'), restoreBtn = document.getElementById('mazen-restore-chat-btn');
   if (hideBtn && !hideBtn.dataset.bound) { hideBtn.dataset.bound = '1'; hideBtn.addEventListener('click', hideMazenChat); }
   if (restoreBtn && !restoreBtn.dataset.bound) { restoreBtn.dataset.bound = '1'; restoreBtn.addEventListener('click', restoreMazenChat); }
 }
-function closeHiddenChatIfOpen(target) {
+function clearHiddenChatIfOpen(target) {
   if (!currentChatFriend || String(currentChatFriend).toLowerCase() !== String(target).toLowerCase()) return;
-  currentChatFriend = '';
   try { closeStarredRoom(); } catch(e) {}
-  try { msgCache.clear(); chatBox.innerHTML = ''; } catch(e) {}
-  chatScreen.classList.remove('active');
-  homeScreen.classList.add('active');
+  try {
+    msgCache.clear();
+    starredMessageIds.clear();
+    chatBox.innerHTML = `<div class="empty-chat-message hidden-messages-placeholder" style="text-align:center;color:var(--text-muted);margin-top:20px;">Messages are currently hidden for this conversation.</div>`;
+    const pinBar = document.getElementById('pinned-bar');
+    if (pinBar) pinBar.classList.remove('show');
+    pinnedMessageId = null;
+  } catch(e) {}
 }
 function setupHiddenChatVisibilitySubscription() {
   const c = getSupabase(); if (!c || !currentUser) return;
@@ -2592,7 +2596,9 @@ function setupHiddenChatVisibilitySubscription() {
       const concernsThisUser = isMazen || String(currentUser).toLowerCase() === target.toLowerCase();
       if (!concernsThisUser) return;
       refreshHiddenChatPartners().then(() => {
-        if (action === 'hidden') closeHiddenChatIfOpen(isMazen ? target : 'Mazen');
+        const friend = isMazen ? target : 'Mazen';
+        if (action === 'hidden') clearHiddenChatIfOpen(friend);
+        else if (currentChatFriend && String(currentChatFriend).toLowerCase() === String(friend).toLowerCase()) openChat(currentChatFriend);
         loadRecentChats();
         if (isMazen) refreshMazenHiddenChatControls();
       });
@@ -3246,7 +3252,6 @@ async function loadRecentChats() {
     if (m.receiver !== currentUser) friends.add(m.receiver);
   });
   await refreshHiddenChatPartners();
-  [...friends].forEach(friend => { if (isHiddenChatPartner(friend)) friends.delete(friend); });
   // Normalize names case-insensitively so directory/messages cannot create
   // two visual entries for the same contact (especially the default Mazen chat).
   const uniqueFriends = new Map();
@@ -3279,9 +3284,11 @@ async function loadRecentChats() {
   await Promise.all(arr.map(async f => {
     try {
       const { data: lm } = await c.from('private_messages').select('content,created_at,sender').or(pairFilter(f)).order('created_at', { ascending: false }).limit(1);
-      last[f] = lm && lm[0] ? lm[0] : null;
+      const hidden = isHiddenChatPartner(f);
+      last[f] = hidden ? null : (lm && lm[0] ? lm[0] : null);
       const seen = getSeen(f);
-      if (seen) {
+      if (hidden) unread[f] = 0;
+      else if (seen) {
         const { count } = await c.from('private_messages').select('id', { count:'exact', head:true }).eq('sender', f).eq('receiver', currentUser).gt('created_at', seen);
         unread[f] = count || 0;
       } else unread[f] = unreadCounts[f] || 0;
@@ -3387,7 +3394,7 @@ async function startNewChat() {
 // ═══════ Open Chat ═══════
 async function openChat(fn) {
   await refreshHiddenChatPartners();
-  if (isHiddenChatPartner(fn)) { toast('This chat is currently hidden.', 'error'); return; }
+  const messagesHidden = isHiddenChatPartner(fn);
   if (isChatLocked(fn)) {
     const ok = await promptChatPin(fn);
     if (!ok) return;
@@ -3438,7 +3445,11 @@ async function openChat(fn) {
   pinnedMessageId = null;
   const pinBar = document.getElementById('pinned-bar');
   if (pinBar) pinBar.classList.remove('show');
-  loadPinnedMessage(fn);
+  if (messagesHidden) {
+    chatBox.innerHTML = `<div class="empty-chat-message hidden-messages-placeholder" style="text-align:center;color:var(--text-muted);margin-top:20px;">Messages are currently hidden for this conversation.</div>`;
+  } else {
+    loadPinnedMessage(fn);
+  }
 
   msgInput.value = '';
   const draft = getDraft(fn);
@@ -3448,6 +3459,9 @@ async function openChat(fn) {
   // On Android Chrome this can race the keyboard viewport resize and hide the
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
+  if (messagesHidden) {
+    latestMessageAt = null;
+  } else {
   const { data, error } = await c.from('private_messages').select('*').or(pairFilter(fn)).order('created_at', { ascending: false }).limit(PAGE_SIZE);
   if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
   latestMessageAt = data && data.length ? data[0].created_at : new Date(Date.now() - 10000).toISOString();
@@ -3467,6 +3481,7 @@ async function openChat(fn) {
     setTimeout(settleAndScroll, 800);
   } else {
     chatBox.innerHTML = `<div class="empty-chat-message" style="text-align:center;color:var(--text-muted);margin-top:20px;">${t('chat.empty')} ${escapeHtml(currentChatFriend)}!</div>`;
+  }
   }
 
   if (messageSubscription) c.removeChannel(messageSubscription);
@@ -3506,6 +3521,7 @@ function handleIncomingMessage(m) {
   const friend = isMine ? receiver : sender;
   const friendKey = friend.toLowerCase();
   if (!me || !friend || (isMine ? senderKey !== me : receiverKey !== me)) return;
+  if (isHiddenChatPartner(friend)) return;
   if (!isMine) recordLastSeen(friend, new Date(m.created_at).getTime() || Date.now());
   const createdAt = Date.parse(m.created_at || '');
   if (Number.isFinite(createdAt) && (!latestMessageAt || createdAt > Date.parse(latestMessageAt))) latestMessageAt = m.created_at;
@@ -3534,6 +3550,7 @@ function handleIncomingMessage(m) {
 
 async function pollConversationMessages(friend, loadToken) {
   if (!currentUser || !friend || String(currentChatFriend || '').toLowerCase() !== String(friend).toLowerCase() || !chatScreen.classList.contains('active')) return;
+  if (isHiddenChatPartner(friend)) return;
   if (messagePollInFlight.has(friend)) return;
   const c = getSupabase();
   if (!c) return;
@@ -4119,6 +4136,7 @@ async function loadStarredMessages() {
   }).join('');
 }
 async function toggleStarMessage(mid) {
+  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser) return;
   const key = String(mid);
   if (starredMessageIds.has(key)) {
@@ -4313,6 +4331,7 @@ async function recordPinHistory(action, row) {
   await c.from('chat_pin_history').insert([{ actor:currentUser, user_a:row.user_a, user_b:row.user_b, message_id:String(row.message_id), snippet:row.snippet || '', action }]);
 }
 async function pinMessage(mid) {
+  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
   try {
     const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
@@ -4333,6 +4352,7 @@ async function pinMessage(mid) {
   toast(t('msg.pinned_ok'), 'success');
 }
 async function unpinMessage() {
+  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) return;
   const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
   try {
     const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
