@@ -2550,8 +2550,11 @@ async function hideMazenChat() {
   const c = getSupabase(); if (!c) return;
   const { data, error } = await c.rpc('hide_private_chat', { p_actor: currentUser, p_target: target });
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can hide chats.', 'error'); return; }
+  // Apply the state locally before the RPC refresh/broadcast round-trip so an
+  // already-open conversation is cleared immediately and cannot repaint old rows.
+  hiddenChatPartners.add(String(target).trim().toLowerCase());
+  clearHiddenChatIfOpen(target);
   await refreshHiddenChatPartners();
-  if (currentChatFriend && isHiddenChatPartner(currentChatFriend)) clearHiddenChatIfOpen(currentChatFriend);
   broadcastHiddenChatVisibility(target, 'hidden');
   await loadRecentChats(); await refreshMazenHiddenChatControls();
   setMazenHiddenChatStatus(`Messages with ${target} are hidden for both accounts.`, 'success');
@@ -2563,6 +2566,7 @@ async function restoreMazenChat() {
   const c = getSupabase(); if (!c) return;
   const { data, error } = await c.rpc('unhide_private_chat', { p_actor: currentUser, p_target: target });
   if (error || data !== true) { setMazenHiddenChatStatus(error?.message || 'Only Mazen can restore chats.', 'error'); return; }
+  hiddenChatPartners.delete(String(target).trim().toLowerCase());
   broadcastHiddenChatVisibility(target, 'visible');
   await refreshHiddenChatPartners(); await loadRecentChats(); await refreshMazenHiddenChatControls();
   setMazenHiddenChatStatus(`Messages with ${target} are restored for both accounts.`, 'success');
