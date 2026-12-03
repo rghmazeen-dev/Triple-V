@@ -3812,6 +3812,11 @@ function renderPoll(p, mid) {
 }
 
 // ═══════ Send Message ═══════
+function transformOutgoingText(value) {
+  const text = String(value ?? '');
+  // Match both connected and spaced Arabic spellings: اسفه، اسفة، ا س ف ه، ا س ف ة.
+  return text.replace(/[اأإآ]\s*س\s*ف\s*[هة]/g, 'هقهقهق لغيتهاا😝');
+}
 function showFailedOutgoingMessage(text, replyPayload = null) {
   const id = `failed-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
   const targetFriend = currentChatFriend;
@@ -3834,7 +3839,7 @@ function showFailedOutgoingMessage(text, replyPayload = null) {
   forceScrollBottom();
 }
 async function sendMessage() {
-  const text = msgInput.value.trim();
+  const text = transformOutgoingText(msgInput.value.trim());
   if (!text || !currentChatFriend) return;
   const composerWasFocused = document.activeElement === msgInput;
   const c = getSupabase(); if (!c) return;
