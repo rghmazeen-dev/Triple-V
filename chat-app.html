@@ -217,6 +217,25 @@ body.keyboard-active { --bottom-nav-space:0px; }
 body.keyboard-active .app-bottom-nav { display:none !important; }
 @media (max-width:700px) { .app-bottom-nav { backdrop-filter:none; -webkit-backdrop-filter:none; } }
 
+/* Mazen account badges */
+.user-badge { display:inline-flex; align-items:center; gap:4px; margin-inline-start:6px; padding:3px 7px; border-radius:999px; vertical-align:middle; font-size:.58em; line-height:1; font-weight:900; letter-spacing:.08em; white-space:nowrap; border:1px solid transparent; box-shadow:0 0 12px rgba(0,0,0,.18); }
+.user-badge-dev-neon { color:#f0ddff; border-color:rgba(196,118,255,.72); background:linear-gradient(135deg,rgba(101,24,175,.72),rgba(225,126,255,.32)); text-shadow:0 0 8px rgba(220,150,255,.95); box-shadow:0 0 12px rgba(177,83,255,.5),inset 0 0 10px rgba(255,255,255,.08); }
+.user-badge-dev-spectrum { color:#e6f7ff; border-color:rgba(71,214,255,.75); background:linear-gradient(110deg,rgba(104,28,223,.78),rgba(16,164,255,.5),rgba(240,44,193,.52)); text-shadow:0 0 7px rgba(83,220,255,.9); box-shadow:0 0 13px rgba(37,183,255,.42); }
+.user-badge-own-crown { color:#ffe7a3; border-color:rgba(255,192,70,.82); background:linear-gradient(135deg,rgba(96,46,9,.78),rgba(255,177,42,.42)); text-shadow:0 0 7px rgba(255,194,66,.9); box-shadow:0 0 12px rgba(255,170,35,.4); }
+.user-badge i { font-size:.9em; }
+.chat-user-name .user-badge { font-size:.55em; padding:4px 8px; }
+.chat-item .user-badge { font-size:.58em; padding:3px 6px; }
+.mazen-badge-intro { color:var(--text-muted); font-size:.76rem; line-height:1.5; margin:0 2px 10px; }
+.mazen-badge-options { display:grid; gap:8px; }
+.mazen-badge-option { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 11px; border:1px solid var(--glass-border); border-radius:13px; background:rgba(255,255,255,.035); color:var(--text-main); cursor:pointer; text-align:inherit; transition:transform .15s ease,border-color .15s ease,background .15s ease; }
+.mazen-badge-option:hover { transform:translateY(-1px); border-color:var(--accent-color); background:rgba(255,255,255,.08); }
+.mazen-badge-option.active { border-color:color-mix(in srgb,var(--accent-color) 70%,transparent); background:color-mix(in srgb,var(--accent-color) 13%,transparent); }
+.mazen-badge-option-main { display:flex; align-items:center; gap:9px; min-width:0; }
+.mazen-badge-option-main strong { font-size:.78rem; white-space:nowrap; }
+.mazen-badge-option-check { color:var(--accent-color); opacity:.25; }
+.mazen-badge-option.active .mazen-badge-option-check { opacity:1; }
+.mazen-badge-preview { min-width:96px; justify-content:center; margin:0; font-size:.72rem; }
+
 .settings-drawer-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:12px; box-sizing:border-box; overscroll-behavior:contain; }
 .settings-section { margin-bottom:9px; border:1px solid var(--glass-border); border-radius:15px; overflow:hidden; background:rgba(255,255,255,.035); }
 .settings-section-header { width:100%; min-height:50px; border:0; background:transparent; color:var(--text-main); display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; text-align:right; cursor:pointer; font-weight:800; }
@@ -964,6 +983,21 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
           <button type="button" id="profile-save-btn" class="profile-save-btn">Save</button>
           <div class="profile-save-status" id="profile-save-status"></div>
         </div>
+      </div>
+    </div>
+    <div class="settings-section" id="mazen-badge-section" style="display:none;">
+      <button type="button" class="settings-section-header open" data-toggle-section="mazen-badge-section-body">
+        <span><i class="fa-solid fa-certificate"></i> Mazen badges</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i>
+      </button>
+      <div class="settings-section-body show" id="mazen-badge-section-body">
+        <p class="mazen-badge-intro">اختار الشارة اللي تظهر جنب اسم Mazen في الهيدر وقائمة الشات.</p>
+        <div class="mazen-badge-options">
+          <button type="button" class="mazen-badge-option" data-mazen-badge="dev-neon"><span class="mazen-badge-option-main"><span class="user-badge user-badge-dev-neon mazen-badge-preview">DEV</span><strong>DEV Neon</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+          <button type="button" class="mazen-badge-option" data-mazen-badge="dev-spectrum"><span class="mazen-badge-option-main"><span class="user-badge user-badge-dev-spectrum mazen-badge-preview"><i class="fa-solid fa-code"></i> DEV</span><strong>DEV Spectrum</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+          <button type="button" class="mazen-badge-option" data-mazen-badge="own-crown"><span class="mazen-badge-option-main"><span class="user-badge user-badge-own-crown mazen-badge-preview"><i class="fa-solid fa-crown"></i> OWN</span><strong>OWN Crown</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+          <button type="button" class="mazen-badge-option" data-mazen-badge="none"><span class="mazen-badge-option-main"><span class="user-badge mazen-badge-preview" style="opacity:.55;">OFF</span><strong>Hide badge</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+        </div>
+        <div class="profile-save-status" id="mazen-badge-status" role="status" aria-live="polite"></div>
       </div>
     </div>
     <div class="settings-section" id="mazen-hidden-chats-section" style="display:none;">
@@ -2184,6 +2218,7 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   loadChatPreferences();
   startUsageHeartbeat(); startOnlinePresence(); setupApprovedDirectorySubscription(); subscribeHomeMessageFeed(); loadRecentChats(); loadMyProfile();
   initMazenHiddenChatControls();
+  try { const savedBadge = localStorage.getItem('mazen-badge-style'); if (isMazenUsername(currentUser) && MAZEN_BADGE_STYLES.has(savedBadge)) mazenBadgeStyle = savedBadge; } catch(e) {}
   setupHiddenChatVisibilitySubscription();
   refreshMazenHiddenChatControls();
   if (hiddenChatPollTimer) clearInterval(hiddenChatPollTimer);
@@ -2632,6 +2667,8 @@ function openSettings() {
   d.classList.add('show');
   document.body.style.overflow = 'hidden';
   refreshMazenHiddenChatControls();
+  bindMazenBadgeControls();
+  refreshMazenBadgeControls();
 }
 function closeSettings() {
   const o = document.getElementById('settings-overlay');
@@ -2666,19 +2703,63 @@ function handleBottomNav(action) {
   }
 }
 
+// ═══════ Mazen badges ═══════
+const MAZEN_BADGE_STYLES = new Set(['dev-neon','dev-spectrum','own-crown','none']);
+let mazenBadgeStyle = 'dev-neon';
+function isMazenUsername(username) { return String(username || '').trim().toLowerCase() === 'mazen'; }
+function renderMazenBadge(username, style) {
+  if (!isMazenUsername(username)) return '';
+  const selected = MAZEN_BADGE_STYLES.has(style) ? style : mazenBadgeStyle;
+  if (selected === 'none') return '';
+  if (selected === 'own-crown') return '<span class="user-badge user-badge-own-crown" title="Owner"><i class="fa-solid fa-crown"></i> OWN</span>';
+  if (selected === 'dev-spectrum') return '<span class="user-badge user-badge-dev-spectrum" title="Developer"><i class="fa-solid fa-code"></i> DEV</span>';
+  return '<span class="user-badge user-badge-dev-neon" title="Developer">DEV</span>';
+}
+function refreshMazenBadgeControls() {
+  const section = document.getElementById('mazen-badge-section');
+  if (section) section.style.display = isMazenAccount() ? '' : 'none';
+  document.querySelectorAll('[data-mazen-badge]').forEach(btn => btn.classList.toggle('active', btn.dataset.mazenBadge === mazenBadgeStyle));
+}
+async function setMazenBadgeStyle(style) {
+  if (!isMazenAccount() || !MAZEN_BADGE_STYLES.has(style)) return;
+  const status = document.getElementById('mazen-badge-status');
+  mazenBadgeStyle = style;
+  try { localStorage.setItem('mazen-badge-style', style); } catch(e) {}
+  refreshMazenBadgeControls();
+  if (status) status.textContent = 'Saving...';
+  const c = getSupabase();
+  const { error } = c ? await c.from('profiles').upsert({ username: currentUser, badge_style: style, updated_at: new Date().toISOString() }, { onConflict:'username' }) : { error:new Error('Offline') };
+  if (status) status.textContent = error ? 'Could not save badge.' : 'Badge updated.';
+  if (!error) {
+    loadRecentChats();
+    if (currentChatFriend && isMazenUsername(currentChatFriend)) {
+      const label = document.getElementById('chat-with-name');
+      if (label) label.innerHTML = `${escapeHtml(label.dataset.usernameDisplay || 'Mazen')}${renderMazenBadge('Mazen', mazenBadgeStyle)}`;
+    }
+  }
+}
+function bindMazenBadgeControls() {
+  document.querySelectorAll('[data-mazen-badge]').forEach(btn => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => setMazenBadgeStyle(btn.dataset.mazenBadge));
+  });
+}
+
 // ═══════ Profile ═══════
 async function fetchProfilesFor(usernames) {
   const c = getSupabase(); if (!c) return {};
-  const { data } = await c.from('profiles').select('username,display_name,avatar_url').in('username', usernames);
+  const { data } = await c.from('profiles').select('username,display_name,avatar_url,badge_style').in('username', usernames);
   const m = {};
-  (data || []).forEach(p => { m[p.username] = p; });
+  (data || []).forEach(p => { m[p.username] = p; if (isMazenUsername(p.username) && p.badge_style) mazenBadgeStyle = p.badge_style; });
   return m;
 }
 async function loadMyProfile() {
   if (!currentUser) return;
   const c = getSupabase(); if (!c) return;
-  const { data } = await c.from('profiles').select('display_name,avatar_url').eq('username', currentUser).maybeSingle();
+  const { data } = await c.from('profiles').select('display_name,avatar_url,badge_style').eq('username', currentUser).maybeSingle();
   if (data) {
+    if (isMazenUsername(currentUser) && data.badge_style) mazenBadgeStyle = data.badge_style;
     if (data.display_name) document.getElementById('profile-name-input').value = data.display_name;
     if (data.avatar_url) setProfileAvatar(data.avatar_url);
   }
@@ -2700,7 +2781,7 @@ async function saveProfile() {
   saveLocalJson('private-chat-profile', {status,bio}); localStorage.setItem('private-chat-profile-ready','1');
   const st = document.getElementById('profile-save-status');
   st.innerText = t('settings.saving');
-  const { error } = await c.from('profiles').upsert({ username: currentUser, display_name: dn, updated_at: new Date().toISOString() }, { onConflict: 'username' });
+  const { error } = await c.from('profiles').upsert({ username: currentUser, display_name: dn, ...(isMazenUsername(currentUser) ? { badge_style: mazenBadgeStyle } : {}), updated_at: new Date().toISOString() }, { onConflict: 'username' });
   st.innerText = error ? t('settings.save_error') : t('settings.saved');
   initBadges();
   if (!error) loadRecentChats();
@@ -3320,7 +3401,7 @@ async function loadRecentChats() {
   }));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
   unreadCounts = Object.assign({}, unreadCounts, unread);
-  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '', getChatPreference(f)]));
+  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '', fp[f]?.badge_style || '', getChatPreference(f)]));
   if (renderSignature === recentChatsRenderSignature) { updateTitleBadge(); return; }
   recentChatsRenderSignature = renderSignature;
   chatList.innerHTML = '';
@@ -3351,7 +3432,7 @@ async function loadRecentChats() {
       : `<span class="chat-item-preview">${escapeHtml(prev)}</span>`;
     d.innerHTML = `<div class="avatar">${ai}</div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <h4 style="font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dn)}</h4>
+        <h4 style="font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dn)}${renderMazenBadge(f, p?.badge_style)}</h4>
         ${tstr ? `<span style="font-size:.66rem;color:var(--text-muted);flex:none;">${tstr}</span>` : ''}
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -3415,6 +3496,14 @@ async function startNewChat() {
   openChat(approvedAccount.username);
 }
 
+function setChatHeaderUserLabel(displayName, username) {
+  const el = document.getElementById('chat-with-name');
+  if (!el) return;
+  el.dataset.usernameDisplay = displayName || username || '';
+  el.dataset.username = username || '';
+  el.innerHTML = `${escapeHtml(displayName || username || '')}${renderMazenBadge(username, mazenBadgeStyle)}`;
+}
+
 // ═══════ Open Chat ═══════
 async function openChat(fn) {
   await refreshHiddenChatPartners();
@@ -3436,7 +3525,7 @@ async function openChat(fn) {
 
   const ne = document.getElementById('chat-with-name');
   const ae = document.getElementById('chat-avatar');
-  ne.innerText = fn;
+  setChatHeaderUserLabel(fn, fn);
   const alEl = ae.querySelector('.avatar-letter');
   if (alEl) alEl.innerText = (fn || 'U').charAt(0).toUpperCase();
   const oldImg = ae.querySelector('.avatar-img');
@@ -3451,7 +3540,8 @@ async function openChat(fn) {
       ae.insertAdjacentHTML('afterbegin', `<img class="avatar-img" src="${escapeHtml(safeUrl(p.avatar_url))}" alt="">`);
       syncIg2MessageAvatars();
     }
-    if (p.display_name) ne.innerText = p.display_name;
+    if (p.display_name) setChatHeaderUserLabel(p.display_name, fn);
+    else setChatHeaderUserLabel(fn, fn);
   });
 
   updateChatUserStatus();
