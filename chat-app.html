@@ -2883,9 +2883,6 @@ function getSeen(f) {
 // ============================================================
 
 const PAGE_SIZE = 40;
-// The open chat is rendered in one complete pass. Supabase still returns rows
-// in safe pages internally, but the user never sees a partial/load-more state.
-const ALL_MESSAGES_PAGE_SIZE = 1000;
 let oldestLoadedAt = null;
 let noMoreOlder = false;
 let loadingOlder = false;
@@ -3488,41 +3485,20 @@ async function openChat(fn) {
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
   {
-    // Fetch the entire conversation before rendering it. Supabase's default
-    // 1,000-row response limit is handled with range pagination so chats do
-    // not silently stop at 1,000 messages and search can cover the full chat.
-    const allRows = [];
-    let offset = 0;
-    let loadError = null;
-    while (true) {
-      let pageQuery = c.from('private_messages').select('*').or(pairFilter(fn));
-      if (hiddenCutoff) pageQuery = pageQuery.gt('created_at', hiddenCutoff);
-      const { data: page, error } = await pageQuery
-        .order('created_at', { ascending: true })
-        .range(offset, offset + ALL_MESSAGES_PAGE_SIZE - 1);
-      if (error) { loadError = error; break; }
-      const rows = page || [];
-      allRows.push(...rows);
-      if (rows.length < ALL_MESSAGES_PAGE_SIZE) break;
-      offset += ALL_MESSAGES_PAGE_SIZE;
-    }
+    const { data, error } = await c.from('private_messages').select('*').or(pairFilter(fn)).order('created_at', { ascending: false }).limit(PAGE_SIZE);
     if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
-    const visibleData = messagesHidden
-      ? allRows.filter(message => !isOldHiddenMessage(fn, message.created_at))
-      : allRows;
-    latestMessageAt = visibleData.length
-      ? visibleData[visibleData.length - 1].created_at
-      : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
-    if (loadError) {
-      console.error(loadError);
+    const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
+    latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
+    if (error) {
+      console.error(error);
       chatBox.innerHTML = `<div style="text-align:center;color:#ff4d4d;margin-top:20px;">${t('chat.error.load')}</div>`;
     } else if (visibleData.length > 0) {
-      const arr = visibleData.slice();
+      const arr = visibleData.slice().reverse();
       oldestLoadedAt = arr[0].created_at;
-      noMoreOlder = true;
+      noMoreOlder = visibleData.length < PAGE_SIZE;
       arr.forEach(addMessageToScreen);
       batchLoadExtras(arr);
-      document.getElementById('load-more-chip')?.remove();
+      if (!noMoreOlder) prependLoadMoreChip();
       if (onlineUsers.has(fn)) upgradeReceipts('delivered');
       settleAndScroll();
       setTimeout(settleAndScroll, 350);
