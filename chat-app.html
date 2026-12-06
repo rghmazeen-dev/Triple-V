@@ -2883,6 +2883,9 @@ function getSeen(f) {
 // ============================================================
 
 const PAGE_SIZE = 40;
+// The open chat is rendered in one complete pass. Supabase still returns rows
+// in safe pages internally, but the user never sees a partial/load-more state.
+const ALL_MESSAGES_PAGE_SIZE = 1000;
 let oldestLoadedAt = null;
 let noMoreOlder = false;
 let loadingOlder = false;
@@ -3485,27 +3488,48 @@ async function openChat(fn) {
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
   {
-  const { data, error } = await c.from('private_messages').select('*').or(pairFilter(fn)).order('created_at', { ascending: false }).limit(PAGE_SIZE);
-  if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
-  const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
-  latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
-  if (error) {
-    console.error(error);
-    chatBox.innerHTML = `<div style="text-align:center;color:#ff4d4d;margin-top:20px;">${t('chat.error.load')}</div>`;
-  } else if (visibleData.length > 0) {
-    const arr = visibleData.slice().reverse();
-    oldestLoadedAt = arr[0].created_at;
-    noMoreOlder = visibleData.length < PAGE_SIZE;
-    arr.forEach(addMessageToScreen);
-    batchLoadExtras(arr);
-    if (!noMoreOlder) prependLoadMoreChip();
-    if (onlineUsers.has(fn)) upgradeReceipts('delivered');
-    settleAndScroll();
-    setTimeout(settleAndScroll, 350);
-    setTimeout(settleAndScroll, 800);
-  } else {
-    chatBox.innerHTML = '';
-  }
+    // Fetch the entire conversation before rendering it. Supabase's default
+    // 1,000-row response limit is handled with range pagination so chats do
+    // not silently stop at 1,000 messages and search can cover the full chat.
+    const allRows = [];
+    let offset = 0;
+    let loadError = null;
+    while (true) {
+      let pageQuery = c.from('private_messages').select('*').or(pairFilter(fn));
+      if (hiddenCutoff) pageQuery = pageQuery.gt('created_at', hiddenCutoff);
+      const { data: page, error } = await pageQuery
+        .order('created_at', { ascending: true })
+        .range(offset, offset + ALL_MESSAGES_PAGE_SIZE - 1);
+      if (error) { loadError = error; break; }
+      const rows = page || [];
+      allRows.push(...rows);
+      if (rows.length < ALL_MESSAGES_PAGE_SIZE) break;
+      offset += ALL_MESSAGES_PAGE_SIZE;
+    }
+    if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
+    const visibleData = messagesHidden
+      ? allRows.filter(message => !isOldHiddenMessage(fn, message.created_at))
+      : allRows;
+    latestMessageAt = visibleData.length
+      ? visibleData[visibleData.length - 1].created_at
+      : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
+    if (loadError) {
+      console.error(loadError);
+      chatBox.innerHTML = `<div style="text-align:center;color:#ff4d4d;margin-top:20px;">${t('chat.error.load')}</div>`;
+    } else if (visibleData.length > 0) {
+      const arr = visibleData.slice();
+      oldestLoadedAt = arr[0].created_at;
+      noMoreOlder = true;
+      arr.forEach(addMessageToScreen);
+      batchLoadExtras(arr);
+      document.getElementById('load-more-chip')?.remove();
+      if (onlineUsers.has(fn)) upgradeReceipts('delivered');
+      settleAndScroll();
+      setTimeout(settleAndScroll, 350);
+      setTimeout(settleAndScroll, 800);
+    } else {
+      chatBox.innerHTML = '';
+    }
   }
 
   if (messageSubscription) c.removeChannel(messageSubscription);
@@ -4115,7 +4139,14 @@ function jumpToMatch(i) {
   _searchMatches.forEach((m, j) => {
     m.classList.toggle('active', j === _searchIdx);
   });
-  _searchMatches[_searchIdx].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const match = _searchMatches[_searchIdx];
+  const group = match?.closest('.msg-group');
+  (group || match)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (group) {
+    group.classList.add('flash');
+    clearTimeout(group._searchFlashTimer);
+    group._searchFlashTimer = setTimeout(() => group.classList.remove('flash'), 900);
+  }
   updateSearchCount();
 }
 
@@ -4757,16 +4788,22 @@ async function openStats() {
   body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);">Loading...</div>';
   modal.style.display = 'flex';
   try {
-    const { data } = await c.from('private_messages').select('sender,created_at').or(pairFilter(currentChatFriend));
-    const all = data || [];
-    const total = all.length;
-    const sent = all.filter(m => m.sender === currentUser).length;
-    const received = total - sent;
-    const firstDate = all.length ? new Date(Math.min(...all.map(m => new Date(m.created_at).getTime()))) : null;
+    // Do not use a normal select here: Supabase caps an uncounted response at
+    // 1,000 rows, which made the profile counter display exactly 1,000.
+    const pair = pairFilter(currentChatFriend);
+    const [{ count: total }, { count: sent }, { data: firstRows }] = await Promise.all([
+      c.from('private_messages').select('id', { count:'exact', head:true }).or(pair),
+      c.from('private_messages').select('id', { count:'exact', head:true }).or(`and(sender.eq.${currentUser},receiver.eq.${currentChatFriend})`),
+      c.from('private_messages').select('created_at').or(pair).order('created_at', { ascending:true }).limit(1)
+    ]);
+    const totalCount = Number(total || 0);
+    const sentCount = Number(sent || 0);
+    const received = Math.max(0, totalCount - sentCount);
+    const firstDate = firstRows?.[0]?.created_at ? new Date(firstRows[0].created_at) : null;
     const sinceStr = firstDate ? firstDate.toLocaleDateString([], { day:'numeric', month:'short', year:'numeric' }) : '—';
     body.innerHTML = `
-      <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-comment"></i> ${t('stats.total')}</span><span class="stat-value big">${total.toLocaleString()}</span></div>
-      <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-paper-plane"></i> ${t('stats.sent')}</span><span class="stat-value">${sent.toLocaleString()}</span></div>
+      <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-comment"></i> ${t('stats.total')}</span><span class="stat-value big">${totalCount.toLocaleString()}</span></div>
+      <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-paper-plane"></i> ${t('stats.sent')}</span><span class="stat-value">${sentCount.toLocaleString()}</span></div>
       <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-inbox"></i> ${t('stats.received')}</span><span class="stat-value">${received.toLocaleString()}</span></div>
       <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-calendar"></i> ${t('stats.since')}</span><span class="stat-value" style="font-size:.85rem;">${sinceStr}</span></div>
     `;
