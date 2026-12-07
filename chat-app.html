@@ -594,12 +594,6 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .logout-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; background:rgba(239,68,68,.1); color:#f87171; border:1px solid rgba(239,68,68,.25); border-radius:13px; padding:12px; cursor:pointer; font:inherit; font-weight:800; font-size:.95rem; }
 .logout-btn:hover { background:rgba(239,68,68,.16); }
 .msg-group.flash .bubble, .msg-group.flash .media-content { animation:flashbg 1.1s ease; }
-.msg-group.nickname-event-group { align-self:center; width:auto; max-width:92%; margin:8px auto; }
-.msg-group.nickname-event-group .bubble { background:transparent !important; border:0 !important; box-shadow:none !important; color:var(--text-muted); padding:3px 8px; text-align:center; font-size:.72rem; font-weight:500; line-height:1.45; }
-.nickname-event { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:center; }
-.nickname-event strong { color:var(--text-main); font-weight:800; }
-.nickname-event .nickname-event-icon { color:var(--accent-color); font-size:.82em; }
-.nickname-event .msg-meta { display:none; }
 @keyframes flashbg { 0%,60% { box-shadow:inset 0 0 0 3px var(--accent-color); filter:brightness(1.3); } 100% { filter:none; } }
 /* ===== Light theme ===== */
 :root[data-theme="light"] .header { background:#008068; color:#fff; border-bottom:none; }
@@ -1318,22 +1312,6 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
       <div class="confirm-actions">
         <button type="button" id="confirm-cancel" class="btn-ghost">Cancel</button>
         <button type="button" id="confirm-ok" class="primary-btn" style="max-width:none;margin:0;">Yes</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════ Nickname Modal ═══════ -->
-<div id="nickname-modal" class="modal">
-  <div class="modal-content confirm-content">
-    <div class="modal-head"><h3 style="font-size:1.05rem;">Add nickname</h3><i class="fa-solid fa-xmark modal-close" id="nickname-close-btn"></i></div>
-    <div class="confirm-body">
-      <p id="nickname-description">Choose a nickname for this person.</p>
-      <input type="text" id="nickname-input" class="profile-name-input" maxlength="30" autocomplete="off" placeholder="Enter nickname">
-      <div class="profile-save-status" id="nickname-error" role="alert" aria-live="polite"></div>
-      <div class="confirm-actions">
-        <button type="button" id="nickname-cancel-btn" class="btn-ghost">Cancel</button>
-        <button type="button" id="nickname-ok-btn" class="primary-btn" style="max-width:none;margin:0;">OK</button>
       </div>
     </div>
   </div>
@@ -3467,59 +3445,6 @@ function updateChatPreference(friend, patch) {
   recentChatsRenderSignature = '';
   scheduleRecentChatsRefresh(0);
 }
-function chatDisplayName(friend, fallback = friend) {
-  const p = getChatPreference(friend);
-  return p.nickname || fallback || friend || 'User';
-}
-function refreshNicknameLabels(friend = currentChatFriend) {
-  if (!friend) return;
-  const label = document.getElementById('chat-with-name');
-  if (label && String(currentChatFriend).toLowerCase() === String(friend).toLowerCase()) {
-    const original = label.dataset.originalDisplay || label.dataset.usernameDisplay || friend;
-    label.dataset.originalDisplay = original;
-    setChatHeaderUserLabel(chatDisplayName(friend, original), friend);
-  }
-  document.querySelectorAll('[data-chat-friend]').forEach(el => {
-    const f = el.dataset.chatFriend;
-    if (String(f).toLowerCase() === String(friend).toLowerCase()) {
-      const name = el.querySelector('.chat-item-name');
-      if (name) name.textContent = chatDisplayName(friend, name.dataset.originalName || f);
-    }
-  });
-}
-function openNicknameModal() {
-  if (!currentChatFriend) return;
-  const modal = document.getElementById('nickname-modal');
-  const input = document.getElementById('nickname-input');
-  const error = document.getElementById('nickname-error');
-  if (!modal || !input) return;
-  input.value = getChatPreference(currentChatFriend).nickname || '';
-  if (error) error.textContent = '';
-  modal.style.display = 'flex';
-  setTimeout(() => { input.focus(); input.select(); }, 40);
-}
-function closeNicknameModal() {
-  const modal = document.getElementById('nickname-modal');
-  if (modal) modal.style.display = 'none';
-}
-async function saveNickname() {
-  const input = document.getElementById('nickname-input');
-  const error = document.getElementById('nickname-error');
-  const nickname = String(input?.value || '').trim();
-  if (!nickname) { if (error) error.textContent = 'Please enter a nickname.'; input?.focus(); return; }
-  if (!currentChatFriend || !currentUser) return;
-  const friend = currentChatFriend;
-  updateChatPreference(friend, { nickname });
-  refreshNicknameLabels(friend);
-  closeNicknameModal();
-  const payload = { type:'nickname', nickname, target:friend, actor:currentUser };
-  try {
-    const c = getSupabase();
-    const { data, error: dbError } = await c.from('private_messages').insert([{ sender:currentUser, receiver:friend, content:JSON.stringify(payload) }]).select().maybeSingle();
-    if (dbError) throw dbError;
-    if (data && currentChatFriend === friend) addMessageToScreen(data);
-  } catch (e) { console.error(e); toast('Could not save nickname.', 'error'); }
-}
 function toggleChatPreference(friend, field) {
   const pref = getChatPreference(friend);
   updateChatPreference(friend, { [field]: !pref[field] });
@@ -3769,7 +3694,7 @@ async function openChat(fn) {
 
   const ne = document.getElementById('chat-with-name');
   const ae = document.getElementById('chat-avatar');
-  setChatHeaderUserLabel(chatDisplayName(fn, fn), fn);
+  setChatHeaderUserLabel(fn, fn);
   const initialLabel = document.getElementById('chat-with-name');
   if (initialLabel) initialLabel.dataset.originalDisplay = fn;
   const alEl = ae.querySelector('.avatar-letter');
@@ -3790,7 +3715,7 @@ async function openChat(fn) {
       const label = document.getElementById('chat-with-name');
       if (label) label.dataset.originalDisplay = p.display_name;
       setChatHeaderUserLabel(chatDisplayName(fn, p.display_name), fn);
-    } else setChatHeaderUserLabel(chatDisplayName(fn, fn), fn);
+    } else setChatHeaderUserLabel(fn, fn);
   });
 
   updateChatUserStatus();
@@ -4028,7 +3953,6 @@ function buildSnippet(msg, max = 90) {
   else if (p.type === 'attachment') s = (p.kind === 'image' ? '📷 ' + t('msg.photo') : p.kind === 'video' ? '🎬 ' + t('msg.video') : '📄 ' + (p.name || t('msg.photo')));
   else if (p.type === 'poll') s = '📊 ' + t('msg.poll') + ' — ' + (p.question || '');
   else if (p.type === 'location') s = '📍 ' + t('msg.location');
-  else if (p.type === 'nickname') s = '✎ ' + (p.nickname ? `Nickname: ${p.nickname}` : 'Nickname updated');
   else if (p.type === 'deleted') s = t('msg.deleted');
   else s = String(msg.content || '');
   s = String(s).replace(/\s+/g, ' ').trim();
@@ -4050,8 +3974,7 @@ function buildMessageGroup(msg) {
   const group = document.createElement('div');
   const payload = getMessagePayload(msg);
   const isMedia = payload.type === 'attachment' && (payload.kind === 'image' || payload.kind === 'video');
-  const isNickname = payload.type === 'nickname';
-  group.className = `msg-group ${isMe ? 'me' : 'other'}${isMedia ? ' media' : ''}${isNickname ? ' nickname-event-group' : ''}`;
+  group.className = `msg-group ${isMe ? 'me' : 'other'}${isMedia ? ' media' : ''}`;
   group.dataset.messageId = msg.id;
   msgCache.set(String(msg.id), msg);
   const ts = new Date(msg.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
@@ -4119,12 +4042,6 @@ function renderMessageContent(msg) {
   if (p.type === 'deleted') {
     const dt = (msg.sender === currentUser) ? t('msg.deleted_me') : t('msg.deleted');
     return `<span class="deleted-msg"><i class="fa-solid fa-ban"></i>${escapeHtml(dt)}</span>`;
-  }
-  if (p.type === 'nickname') {
-    const nick = escapeHtml(String(p.nickname || ''));
-    const actor = escapeHtml(String(p.actor || msg.sender || 'User'));
-    const mine = String(msg.sender).toLowerCase() === String(currentUser).toLowerCase();
-    return `<span class="nickname-event"><i class="fa-solid fa-pen nickname-event-icon"></i>${mine ? '<strong>You</strong> set their nickname to' : `<strong>${actor}</strong> set your nickname to`} <strong>"${nick}"</strong></span>`;
   }
   if (p.type === 'poll') return renderPoll(p, msg.id);
   if (p.type === 'attachment') {
@@ -5645,13 +5562,8 @@ document.addEventListener('click', e => {
   if (t.closest('#chat-wb-btn')) { openWhiteboard(); return; }
 
   if (t.closest('#chat-avatar') && !t.closest('.chat-item')) {
-    openNicknameModal();
+    openStats();
     return;
-  }
-
-  if (t.closest('#nickname-ok-btn')) { saveNickname(); return; }
-  if (t.closest('#nickname-cancel-btn') || t.closest('#nickname-close-btn') || (t.closest('#nickname-modal') && !t.closest('.modal-content'))) {
-    closeNicknameModal(); return;
   }
 
   if (t.closest('#reply-cancel')) { clearReply(); return; }
