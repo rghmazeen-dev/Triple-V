@@ -245,6 +245,13 @@ body.keyboard-active .app-bottom-nav { display:none !important; }
 .mazen-badge-option.active .mazen-badge-option-check { opacity:1; }
 .mazen-badge-preview { min-width:96px; justify-content:center; margin:0; font-size:.72rem; }
 .nona-badge-preview { min-width:116px; margin:0; font-size:.72rem; }
+.nona-badge-word-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:11px 0 6px; color:var(--text-muted); font-size:.76rem; }
+.nona-badge-word-edit { border:1px solid var(--glass-border); background:rgba(255,255,255,.06); color:var(--text-main); border-radius:9px; width:30px; height:30px; cursor:pointer; transition:transform .15s ease,border-color .15s ease,color .15s ease; }
+.nona-badge-word-edit:hover { transform:translateY(-1px); border-color:var(--accent-color); color:var(--accent-color); }
+.nona-badge-word-options { display:none; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:7px; }
+.nona-badge-word-options.show { display:grid; }
+.nona-badge-word-option { border:1px solid var(--glass-border); background:rgba(255,255,255,.04); color:var(--text-main); border-radius:9px; padding:8px 4px; cursor:pointer; font-weight:800; font-size:.75rem; }
+.nona-badge-word-option:hover,.nona-badge-word-option.active { border-color:var(--accent-color); background:color-mix(in srgb,var(--accent-color) 15%,transparent); color:var(--accent-color); }
 
 .settings-drawer-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:12px; box-sizing:border-box; overscroll-behavior:contain; }
 .settings-section { margin-bottom:9px; border:1px solid var(--glass-border); border-radius:15px; overflow:hidden; background:rgba(255,255,255,.035); }
@@ -1023,6 +1030,15 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
           <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-pink"><span class="mazen-badge-option-main"><span class="user-badge user-badge-nona user-badge-nona-prin-pink nona-badge-preview"><i class="fa-solid fa-crown"></i> PRIN <i class="fa-solid fa-crown"></i></span><strong>PRIN Pink</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-moon"><span class="mazen-badge-option-main"><span class="user-badge user-badge-nona user-badge-nona-prin-moon nona-badge-preview"><i class="fa-solid fa-moon badge-moon"></i> PRIN</span><strong>PRIN Moon</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-nona-badge="none"><span class="mazen-badge-option-main"><span class="user-badge mazen-badge-preview" style="opacity:.55;">OFF</span><strong>Hide badge</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+        </div>
+        <div class="nona-badge-word-row"><span>Badge word: <strong id="nona-badge-word-current">PRIN</strong></span><button type="button" class="nona-badge-word-edit" id="nona-badge-word-edit" title="Edit badge word" aria-label="Edit badge word"><i class="fa-solid fa-pen"></i></button></div>
+        <div class="nona-badge-word-options" id="nona-badge-word-options" aria-label="Choose badge word">
+          <button type="button" class="nona-badge-word-option" data-nona-word="QN">QN</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="QUE">QUE</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="RYL">RYL</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="Royal">Royal</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="PRIN">PRIN</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="Moon">Moon</button>
         </div>
         <div class="profile-save-status" id="nona-badge-status" role="status" aria-live="polite"></div>
       </div>
@@ -2248,8 +2264,10 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   try {
     const savedBadge = localStorage.getItem('mazen-badge-style');
     const savedNonaBadge = localStorage.getItem('nona-badge-style');
+    const savedNonaWord = localStorage.getItem('nona-badge-label');
     if (isMazenUsername(currentUser) && MAZEN_BADGE_STYLES.has(savedBadge)) mazenBadgeStyle = savedBadge;
     if (isNonaUsername(currentUser) && NONA_BADGE_STYLES.has(savedNonaBadge)) nonaBadgeStyle = savedNonaBadge;
+    if (isNonaUsername(currentUser) && NONA_BADGE_LABELS.has(savedNonaWord)) nonaBadgeLabel = savedNonaWord;
   } catch(e) {}
   setupHiddenChatVisibilitySubscription();
   refreshMazenHiddenChatControls();
@@ -2740,8 +2758,10 @@ function handleBottomNav(action) {
 // ═══════ Account badges ═══════
 const MAZEN_BADGE_STYLES = new Set(['dev-neon','dev-spectrum','own-crown','none']);
 const NONA_BADGE_STYLES = new Set(['nona-prin-red','nona-prin-rose','nona-prin-spectrum','nona-prin-gold','nona-prin-pink','nona-prin-moon','nona-prin-celestial','none']);
+const NONA_BADGE_LABELS = new Set(['QN','QUE','RYL','Royal','PRIN','Moon']);
 let mazenBadgeStyle = 'dev-neon';
 let nonaBadgeStyle = 'nona-prin-rose';
+let nonaBadgeLabel = 'PRIN';
 function isMazenUsername(username) { return String(username || '').trim().toLowerCase() === 'mazen'; }
 function isNonaUsername(username) { return String(username || '').trim().toLowerCase() === 'nona'; }
 function renderMazenBadge(username, style) {
@@ -2752,18 +2772,19 @@ function renderMazenBadge(username, style) {
   if (selected === 'dev-spectrum') return '<span class="user-badge user-badge-dev-spectrum" title="Developer"><i class="fa-solid fa-code"></i> DEV</span>';
   return '<span class="user-badge user-badge-dev-neon" title="Developer">DEV</span>';
 }
-function renderNonaBadge(username, style) {
+function renderNonaBadge(username, style, label) {
   if (!isNonaUsername(username)) return '';
   const selected = NONA_BADGE_STYLES.has(style) ? style : nonaBadgeStyle;
+  const word = NONA_BADGE_LABELS.has(label) ? label : nonaBadgeLabel;
   if (selected === 'none') return '';
-  if (selected === 'nona-prin-spectrum') return '<span class="user-badge user-badge-nona user-badge-nona-prin-spectrum" title="Nona badge"><i class="fa-solid fa-crown"></i> PRIN <i class="fa-solid fa-star"></i></span>';
-  if (selected === 'nona-prin-gold') return '<span class="user-badge user-badge-nona user-badge-nona-prin-gold" title="Nona badge"><i class="fa-solid fa-crown"></i> PRIN</span>';
-  if (selected === 'nona-prin-pink') return '<span class="user-badge user-badge-nona user-badge-nona-prin-pink" title="Nona badge"><i class="fa-solid fa-crown"></i> PRIN <i class="fa-solid fa-crown"></i></span>';
-  if (selected === 'nona-prin-moon' || selected === 'nona-prin-celestial') return '<span class="user-badge user-badge-nona user-badge-nona-prin-moon" title="Nona badge"><i class="fa-solid fa-moon badge-moon"></i> PRIN</span>';
-  return '<span class="user-badge user-badge-nona user-badge-nona-prin-rose" title="Nona badge"><i class="fa-solid fa-crown"></i> PRIN</span>';
+  if (selected === 'nona-prin-spectrum') return `<span class="user-badge user-badge-nona user-badge-nona-prin-spectrum" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-star"></i></span>`;
+  if (selected === 'nona-prin-gold') return `<span class="user-badge user-badge-nona user-badge-nona-prin-gold" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word}</span>`;
+  if (selected === 'nona-prin-pink') return `<span class="user-badge user-badge-nona user-badge-nona-prin-pink" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-crown"></i></span>`;
+  if (selected === 'nona-prin-moon' || selected === 'nona-prin-celestial') return `<span class="user-badge user-badge-nona user-badge-nona-prin-moon" title="Nona badge"><i class="fa-solid fa-moon badge-moon"></i> ${word}</span>`;
+  return `<span class="user-badge user-badge-nona user-badge-nona-prin-rose" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word}</span>`;
 }
 function renderAccountBadge(username, style) {
-  return isNonaUsername(username) ? renderNonaBadge(username, style) : renderMazenBadge(username, style);
+  return isNonaUsername(username) ? renderNonaBadge(username, style, nonaBadgeLabel) : renderMazenBadge(username, style);
 }
 function refreshMazenBadgeControls() {
   const section = document.getElementById('mazen-badge-section');
@@ -2800,6 +2821,9 @@ function refreshNonaBadgeControls() {
   const section = document.getElementById('nona-badge-section');
   if (section) section.style.display = isNonaAccount() ? '' : 'none';
   document.querySelectorAll('[data-nona-badge]').forEach(btn => btn.classList.toggle('active', btn.dataset.nonaBadge === nonaBadgeStyle));
+  const current = document.getElementById('nona-badge-word-current');
+  if (current) current.textContent = nonaBadgeLabel;
+  document.querySelectorAll('[data-nona-word]').forEach(btn => btn.classList.toggle('active', btn.dataset.nonaWord === nonaBadgeLabel));
 }
 async function setNonaBadgeStyle(style) {
   if (!isNonaAccount() || !NONA_BADGE_STYLES.has(style)) return;
@@ -2809,13 +2833,13 @@ async function setNonaBadgeStyle(style) {
   refreshNonaBadgeControls();
   if (status) status.textContent = 'Saving...';
   const c = getSupabase();
-  const { error } = c ? await c.from('profiles').upsert({ username: currentUser, badge_style: style, updated_at: new Date().toISOString() }, { onConflict:'username' }) : { error:new Error('Offline') };
+  const { error } = c ? await c.from('profiles').upsert({ username: currentUser, badge_style: style, badge_label: nonaBadgeLabel, updated_at: new Date().toISOString() }, { onConflict:'username' }) : { error:new Error('Offline') };
   if (status) status.textContent = error ? 'Could not save badge.' : 'Badge updated.';
   if (!error) {
     loadRecentChats();
     if (currentChatFriend && isNonaUsername(currentChatFriend)) {
       const label = document.getElementById('chat-with-name');
-      if (label) label.innerHTML = `${escapeHtml(label.dataset.usernameDisplay || 'Nona')}${renderNonaBadge('Nona', nonaBadgeStyle)}`;
+      if (label) label.innerHTML = `${escapeHtml(label.dataset.usernameDisplay || 'Nona')}${renderNonaBadge('Nona', nonaBadgeStyle, nonaBadgeLabel)}`;
     }
   }
 }
@@ -2825,27 +2849,58 @@ function bindNonaBadgeControls() {
     btn.dataset.bound = '1';
     btn.addEventListener('click', () => setNonaBadgeStyle(btn.dataset.nonaBadge));
   });
+  const edit = document.getElementById('nona-badge-word-edit');
+  const options = document.getElementById('nona-badge-word-options');
+  if (edit && !edit.dataset.bound) {
+    edit.dataset.bound = '1';
+    edit.addEventListener('click', () => options?.classList.toggle('show'));
+  }
+  document.querySelectorAll('[data-nona-word]').forEach(btn => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => setNonaBadgeLabel(btn.dataset.nonaWord));
+  });
+}
+async function setNonaBadgeLabel(label) {
+  if (!isNonaAccount() || !NONA_BADGE_LABELS.has(label)) return;
+  nonaBadgeLabel = label;
+  try { localStorage.setItem('nona-badge-label', label); } catch(e) {}
+  refreshNonaBadgeControls();
+  const status = document.getElementById('nona-badge-status');
+  if (status) status.textContent = 'Saving...';
+  const c = getSupabase();
+  const { error } = c ? await c.from('profiles').upsert({ username: currentUser, badge_label: label, badge_style: nonaBadgeStyle, updated_at: new Date().toISOString() }, { onConflict:'username' }) : { error:new Error('Offline') };
+  if (status) status.textContent = error ? 'Could not save badge word.' : 'Badge word updated.';
+  if (!error) {
+    loadRecentChats();
+    if (currentChatFriend && isNonaUsername(currentChatFriend)) {
+      const header = document.getElementById('chat-with-name');
+      if (header) header.innerHTML = `${escapeHtml(header.dataset.usernameDisplay || 'Nona')}${renderNonaBadge('Nona', nonaBadgeStyle, nonaBadgeLabel)}`;
+    }
+  }
 }
 
 // ═══════ Profile ═══════
 async function fetchProfilesFor(usernames) {
   const c = getSupabase(); if (!c) return {};
-  const { data } = await c.from('profiles').select('username,display_name,avatar_url,badge_style').in('username', usernames);
+  const { data } = await c.from('profiles').select('username,display_name,avatar_url,badge_style,badge_label').in('username', usernames);
   const m = {};
   (data || []).forEach(p => {
     m[p.username] = p;
     if (isMazenUsername(p.username) && MAZEN_BADGE_STYLES.has(p.badge_style)) mazenBadgeStyle = p.badge_style;
     if (isNonaUsername(p.username) && NONA_BADGE_STYLES.has(p.badge_style)) nonaBadgeStyle = p.badge_style;
+    if (isNonaUsername(p.username) && NONA_BADGE_LABELS.has(p.badge_label)) nonaBadgeLabel = p.badge_label;
   });
   return m;
 }
 async function loadMyProfile() {
   if (!currentUser) return;
   const c = getSupabase(); if (!c) return;
-  const { data } = await c.from('profiles').select('display_name,avatar_url,badge_style').eq('username', currentUser).maybeSingle();
+  const { data } = await c.from('profiles').select('display_name,avatar_url,badge_style,badge_label').eq('username', currentUser).maybeSingle();
   if (data) {
     if (isMazenUsername(currentUser) && MAZEN_BADGE_STYLES.has(data.badge_style)) mazenBadgeStyle = data.badge_style;
     if (isNonaUsername(currentUser) && NONA_BADGE_STYLES.has(data.badge_style)) nonaBadgeStyle = data.badge_style;
+    if (isNonaUsername(currentUser) && NONA_BADGE_LABELS.has(data.badge_label)) nonaBadgeLabel = data.badge_label;
     if (data.display_name) document.getElementById('profile-name-input').value = data.display_name;
     if (data.avatar_url) setProfileAvatar(data.avatar_url);
   }
@@ -2867,7 +2922,7 @@ async function saveProfile() {
   saveLocalJson('private-chat-profile', {status,bio}); localStorage.setItem('private-chat-profile-ready','1');
   const st = document.getElementById('profile-save-status');
   st.innerText = t('settings.saving');
-  const badgePayload = isMazenUsername(currentUser) ? { badge_style: mazenBadgeStyle } : isNonaUsername(currentUser) ? { badge_style: nonaBadgeStyle } : {};
+  const badgePayload = isMazenUsername(currentUser) ? { badge_style: mazenBadgeStyle } : isNonaUsername(currentUser) ? { badge_style: nonaBadgeStyle, badge_label: nonaBadgeLabel } : {};
   const { error } = await c.from('profiles').upsert({ username: currentUser, display_name: dn, ...badgePayload, updated_at: new Date().toISOString() }, { onConflict: 'username' });
   st.innerText = error ? t('settings.save_error') : t('settings.saved');
   initBadges();
@@ -3488,7 +3543,7 @@ async function loadRecentChats() {
   }));
   if (renderToken !== recentChatsLoadToken || !currentUser) return;
   unreadCounts = Object.assign({}, unreadCounts, unread);
-  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '', fp[f]?.badge_style || '', getChatPreference(f)]));
+  const renderSignature = JSON.stringify(arr.map(f => [f, last[f]?.created_at || '', unread[f] || 0, getDraft(f) || '', fp[f]?.display_name || '', fp[f]?.avatar_url || '', fp[f]?.badge_style || '', fp[f]?.badge_label || '', getChatPreference(f)]));
   if (renderSignature === recentChatsRenderSignature) { updateTitleBadge(); return; }
   recentChatsRenderSignature = renderSignature;
   chatList.innerHTML = '';
