@@ -578,12 +578,10 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .confirm-actions { display:flex; gap:10px; }
 .confirm-actions .primary-btn { flex:1; max-width:none; margin-top:0; }
 .btn-ghost { flex:1; background:transparent; border:1px solid var(--glass-border); color:var(--text-main); border-radius:20px; padding:10px; font-weight:700; cursor:pointer; font:inherit; }
-.actions-modal { align-items:stretch; justify-content:flex-end; padding:0; }
-.action-sheet { width:min(420px,92vw); max-height:88dvh; margin:0 0 0 auto; overflow-y:auto; background:linear-gradient(145deg,color-mix(in srgb,var(--card-bg) 96%,#111827),color-mix(in srgb,var(--bg-main) 88%,#20242d)); border:1px solid var(--glass-border); border-right:0; border-radius:24px 0 0 24px; padding:18px 14px calc(18px + env(safe-area-inset-bottom, 0px)); display:flex; flex-direction:column; gap:4px; animation:actionSheetIn .22s cubic-bezier(.22,1,.36,1); box-shadow:-18px 0 50px rgba(0,0,0,.38); }
-@keyframes actionSheetIn { from { opacity:0; transform:translateX(28px); } to { opacity:1; transform:none; } }
-.reactions-row { display:flex; justify-content:space-around; align-items:center; padding:10px 8px 14px; border-bottom:1px solid var(--glass-border); margin-bottom:8px; background:rgba(255,255,255,.045); border-radius:24px; }
-.reactions-row button { font-size:1.85rem; background:transparent; border:0; cursor:pointer; transition:transform .15s,filter .15s; line-height:1; padding:3px; touch-action:none; }
-.reactions-row button.long-press-ready { filter:drop-shadow(0 0 8px var(--accent-color)); transform:scale(1.2); }
+.actions-modal { align-items:flex-end; padding:0; }
+.action-sheet { width:100%; max-width:420px; margin:0 auto; background:var(--card-bg); border:1px solid var(--glass-border); border-bottom:0; border-radius:20px 20px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); display:flex; flex-direction:column; gap:4px; animation:pickerIn .18s ease-out; }
+.reactions-row { display:flex; justify-content:space-around; padding:4px 0 12px; border-bottom:1px solid var(--glass-border); margin-bottom:6px; }
+.reactions-row button { font-size:1.7rem; background:transparent; border:0; cursor:pointer; transition:transform .15s; line-height:1; }
 .reactions-row button:active { transform:scale(1.35); }
 .action-item { display:flex; align-items:center; gap:12px; background:transparent; border:0; color:var(--text-main); padding:12px 10px; border-radius:12px; cursor:pointer; font:inherit; font-size:.95rem; text-align:right; }
 .action-item:hover { background:rgba(255,255,255,.06); }
