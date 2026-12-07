@@ -223,13 +223,19 @@ body.keyboard-active .app-bottom-nav { display:none !important; }
 .user-badge-dev-neon { color:#f0ddff; border-color:rgba(196,118,255,.72); background:linear-gradient(135deg,rgba(101,24,175,.72),rgba(225,126,255,.32)); text-shadow:0 0 8px rgba(220,150,255,.95); box-shadow:0 0 12px rgba(177,83,255,.5),inset 0 0 10px rgba(255,255,255,.08); }
 .user-badge-dev-spectrum { color:#e6f7ff; border-color:rgba(71,214,255,.75); background:linear-gradient(110deg,rgba(104,28,223,.78),rgba(16,164,255,.5),rgba(240,44,193,.52)); text-shadow:0 0 7px rgba(83,220,255,.9); box-shadow:0 0 13px rgba(37,183,255,.42); }
 .user-badge-own-crown { color:#ffe7a3; border-color:rgba(255,192,70,.82); background:linear-gradient(135deg,rgba(96,46,9,.78),rgba(255,177,42,.42)); text-shadow:0 0 7px rgba(255,194,66,.9); box-shadow:0 0 12px rgba(255,170,35,.4); }
-.user-badge-nona { min-width:88px; justify-content:center; padding:4px 9px; border-radius:7px; font-size:.58em; letter-spacing:.09em; }
+.user-badge-nona { position:relative; overflow:hidden; min-width:88px; justify-content:center; padding:4px 9px; border-radius:7px; font-size:.58em; letter-spacing:.08em; }
+.user-badge-nona::after { content:""; position:absolute; inset:-40% auto -40% -24%; width:18%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.62),transparent); transform:translateX(-180%) skewX(-18deg); pointer-events:none; opacity:.55; }
+.user-badge-nona:hover::after { animation:badgeShine .7s ease-out; }
+.user-badge-nona.badge-long-label { min-width:112px; font-size:.5em; letter-spacing:.035em; padding-inline:7px; }
+@keyframes badgeShine { from { transform:translateX(-180%) skewX(-18deg); } to { transform:translateX(820%) skewX(-18deg); } }
 .user-badge-nona-prin-red,.user-badge-nona-prin-rose { color:#ffe9df; border-color:rgba(255,171,145,.82); background:linear-gradient(135deg,#571225 0%,#9f2436 48%,#4a0c27 100%); text-shadow:0 0 7px rgba(255,180,150,.78); box-shadow:0 0 12px rgba(160,28,57,.5),inset 0 0 9px rgba(255,223,190,.12); }
 .user-badge-nona-prin-spectrum { color:#f4eaff; border-color:rgba(104,215,255,.86); background:linear-gradient(105deg,#090b18 0%,#3d1b62 46%,#121e42 100%); text-shadow:0 0 7px rgba(208,157,255,.9); box-shadow:0 0 13px rgba(77,118,255,.5),inset 0 0 9px rgba(255,255,255,.1); }
 .user-badge-nona-prin-gold { color:#ffe7a5; border-color:rgba(255,205,100,.9); background:linear-gradient(105deg,#100d0d 0%,#39230e 52%,#080808 100%); text-shadow:0 0 7px rgba(255,199,72,.92); box-shadow:0 0 13px rgba(216,142,26,.45),inset 0 0 9px rgba(255,220,130,.1); }
 .user-badge-nona-prin-pink { color:#fff0fb; border-color:rgba(255,116,211,.9); background:linear-gradient(105deg,#ff79bc 0%,#d92c91 48%,#ff9ed6 100%); text-shadow:0 1px 2px rgba(70,0,44,.8),0 0 7px rgba(255,255,255,.7); box-shadow:0 0 13px rgba(255,65,175,.52),inset 0 0 9px rgba(255,255,255,.22); }
 .user-badge-nona-prin-moon,.user-badge-nona-prin-celestial { color:#ffe8f0; border-color:rgba(213,157,208,.82); background:linear-gradient(110deg,#2b163e 0%,#6d245f 45%,#263f77 100%); text-shadow:0 0 7px rgba(255,202,238,.8); box-shadow:0 0 13px rgba(116,51,136,.5),inset 0 0 9px rgba(255,255,255,.1); }
 .user-badge-nona .badge-moon { color:#f8d9ec; font-size:.88em; }
+.user-badge-nona .badge-heart { color:#ffb5d8; font-size:.82em; }
+.user-badge-nona .badge-sparkle { color:#ffe7a5; font-size:.8em; }
 @media (prefers-reduced-motion: reduce) { .user-badge { transition:none; } .user-badge:hover { transform:none; } }
 .user-badge i { font-size:.9em; }
 .chat-user-name .user-badge { font-size:.55em; padding:4px 8px; }
@@ -1039,6 +1045,9 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
           <button type="button" class="nona-badge-word-option" data-nona-word="Royal">Royal</button>
           <button type="button" class="nona-badge-word-option" data-nona-word="PRIN">PRIN</button>
           <button type="button" class="nona-badge-word-option" data-nona-word="Moon">Moon</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="Soul of OWN">Soul of OWN</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="Heart of DEV">Heart of DEV</button>
+          <button type="button" class="nona-badge-word-option" data-nona-word="Hert">Hert</button>
         </div>
         <div class="profile-save-status" id="nona-badge-status" role="status" aria-live="polite"></div>
       </div>
@@ -2758,7 +2767,7 @@ function handleBottomNav(action) {
 // ═══════ Account badges ═══════
 const MAZEN_BADGE_STYLES = new Set(['dev-neon','dev-spectrum','own-crown','none']);
 const NONA_BADGE_STYLES = new Set(['nona-prin-red','nona-prin-rose','nona-prin-spectrum','nona-prin-gold','nona-prin-pink','nona-prin-moon','nona-prin-celestial','none']);
-const NONA_BADGE_LABELS = new Set(['QN','QUE','RYL','Royal','PRIN','Moon']);
+const NONA_BADGE_LABELS = new Set(['QN','QUE','RYL','Royal','PRIN','Moon','Soul of OWN','Heart of DEV','Hert']);
 let mazenBadgeStyle = 'dev-neon';
 let nonaBadgeStyle = 'nona-prin-rose';
 let nonaBadgeLabel = 'PRIN';
@@ -2776,12 +2785,13 @@ function renderNonaBadge(username, style, label) {
   if (!isNonaUsername(username)) return '';
   const selected = NONA_BADGE_STYLES.has(style) ? style : nonaBadgeStyle;
   const word = NONA_BADGE_LABELS.has(label) ? label : nonaBadgeLabel;
+  const sizeClass = word.length > 7 ? ' badge-long-label' : '';
   if (selected === 'none') return '';
-  if (selected === 'nona-prin-spectrum') return `<span class="user-badge user-badge-nona user-badge-nona-prin-spectrum" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-star"></i></span>`;
-  if (selected === 'nona-prin-gold') return `<span class="user-badge user-badge-nona user-badge-nona-prin-gold" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word}</span>`;
-  if (selected === 'nona-prin-pink') return `<span class="user-badge user-badge-nona user-badge-nona-prin-pink" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-crown"></i></span>`;
-  if (selected === 'nona-prin-moon' || selected === 'nona-prin-celestial') return `<span class="user-badge user-badge-nona user-badge-nona-prin-moon" title="Nona badge"><i class="fa-solid fa-moon badge-moon"></i> ${word}</span>`;
-  return `<span class="user-badge user-badge-nona user-badge-nona-prin-rose" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word}</span>`;
+  if (selected === 'nona-prin-spectrum') return `<span class="user-badge user-badge-nona user-badge-nona-prin-spectrum${sizeClass}" title="Nona badge"><i class="fa-solid fa-sparkles badge-sparkle"></i> ${word} <i class="fa-solid fa-star"></i></span>`;
+  if (selected === 'nona-prin-gold') return `<span class="user-badge user-badge-nona user-badge-nona-prin-gold${sizeClass}" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-sparkles badge-sparkle"></i></span>`;
+  if (selected === 'nona-prin-pink') return `<span class="user-badge user-badge-nona user-badge-nona-prin-pink${sizeClass}" title="Nona badge"><i class="fa-solid fa-heart badge-heart"></i> ${word} <i class="fa-solid fa-heart badge-heart"></i></span>`;
+  if (selected === 'nona-prin-moon' || selected === 'nona-prin-celestial') return `<span class="user-badge user-badge-nona user-badge-nona-prin-moon${sizeClass}" title="Nona badge"><i class="fa-solid fa-moon badge-moon"></i> ${word} <i class="fa-solid fa-sparkles badge-sparkle"></i></span>`;
+  return `<span class="user-badge user-badge-nona user-badge-nona-prin-rose${sizeClass}" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-heart badge-heart"></i></span>`;
 }
 function renderAccountBadge(username, style) {
   return isNonaUsername(username) ? renderNonaBadge(username, style, nonaBadgeLabel) : renderMazenBadge(username, style);
