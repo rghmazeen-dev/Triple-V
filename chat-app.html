@@ -1317,22 +1317,6 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
   </div>
 </div>
 
-<!-- ═══════ Message Actions Modal ═══════ -->
-<div id="msg-actions-modal" class="modal actions-modal">
-  <div class="action-sheet">
-    <div class="reactions-row" id="reactions-row"></div>
-    <button type="button" class="action-item" id="act-pin"><i class="fa-solid fa-thumbtack"></i><span>Pin Message</span></button>
-    <button type="button" class="action-item" id="act-star"><i class="fa-regular fa-star"></i><span>Star Message</span></button>
-    <button type="button" class="action-item" id="act-forward"><i class="fa-solid fa-paper-plane"></i><span>Forward</span></button>
-    <button type="button" class="action-item" id="act-edit" style="display:none;"><i class="fa-solid fa-pen"></i><span>Edit</span></button>
-    <button type="button" class="action-item" id="act-copy"><i class="fa-regular fa-copy"></i><span>Copy text</span></button>
-    <button type="button" class="action-item" id="act-custom-bg" style="display:none;"><i class="fa-solid fa-image"></i><span>Set Chat Background</span></button>
-    <button type="button" class="action-item danger" id="act-reset-bg" style="display:none;"><i class="fa-solid fa-rotate-left"></i><span>Reset to Default</span></button>
-    <button type="button" class="action-item danger" id="act-delete" style="display:none;"><i class="fa-regular fa-trash-can"></i><span>Delete</span></button>
-    <button type="button" class="action-item" id="act-cancel"><i class="fa-solid fa-xmark"></i><span>Cancel</span></button>
-  </div>
-</div>
-
 <!-- ═══════ Chat PIN Prompt Modal ═══════ -->
 <div id="pin-prompt-modal" class="modal">
   <div class="modal-content pin-modal-content">
@@ -4465,66 +4449,6 @@ function closeStarredRoom() {
   room.classList.remove('show'); room.setAttribute('aria-hidden','true'); document.body.style.overflow='';
 }
 
-function openMsgActions(group) {
-  if (!group) return;
-  const mid = group.dataset.messageId;
-  actionTargetId = mid;
-  const msg = msgCache.get(String(mid));
-  const isMine = group.classList.contains('me') && msg && msg.sender === currentUser;
-  const deleteBtn = document.getElementById('act-delete');
-  const editBtn = document.getElementById('act-edit');
-  if (deleteBtn) deleteBtn.style.display = isMine ? 'flex' : 'none';
-  const raw = group.querySelector('[data-raw-content]')?.dataset.rawContent || '';
-  const p = getMessagePayload({ content: raw });
-  const copyBtn = document.getElementById('act-copy');
-  if (copyBtn) copyBtn.style.display = 'none';
-  const starBtn = document.getElementById('act-star');
-  if (starBtn) starBtn.innerHTML = starredMessageIds.has(String(mid)) ? '<i class="fa-solid fa-star"></i><span>Unstar Message</span>' : '<i class="fa-regular fa-star"></i><span>Star Message</span>';
-  if (editBtn) {
-    let canEdit = false;
-    if (isMine && p.type === 'text' && msg && msg.created_at) {
-      const age = (Date.now() - new Date(msg.created_at).getTime()) / 1000;
-      if (age < 3600) canEdit = true;
-    }
-    editBtn.style.display = canEdit ? 'flex' : 'none';
-  }
-  const customBg = document.getElementById('act-custom-bg');
-  if (customBg) customBg.style.display = 'flex';
-  const resetBg = document.getElementById('act-reset-bg');
-  if (resetBg) resetBg.style.display = getChatBg(currentChatFriend) ? 'flex' : 'none';
-  const row = document.getElementById('reactions-row');
-  row.innerHTML = '';
-  REACTION_EMOJIS.forEach(e => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = e;
-    b.setAttribute('aria-label', `React ${e}`);
-    const targetMid = mid;
-    let pressTimer = null;
-    let longPressed = false;
-    const clearPress = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; b.classList.remove('long-press-ready'); };
-    b.addEventListener('pointerdown', () => {
-      longPressed = false;
-      b.classList.add('long-press-ready');
-      pressTimer = setTimeout(async () => {
-        longPressed = true;
-        clearPress();
-        closeMsgActions();
-        if (currentUser && targetMid) { await reactToMessage(targetMid, e); triggerReactionBurst(e); }
-      }, 3000);
-    });
-    ['pointerup','pointercancel','pointerleave'].forEach(ev => b.addEventListener(ev, clearPress));
-    b.addEventListener('click', async ev => {
-      ev.preventDefault();
-      if (longPressed) { longPressed = false; return; }
-      clearPress();
-      closeMsgActions();
-      if (currentUser && targetMid) await reactToMessage(targetMid, e);
-    });
-    row.appendChild(b);
-  });
-  document.getElementById('msg-actions-modal').style.display = 'flex';
-}
 function closeMsgActions() {
   const m = document.getElementById('msg-actions-modal');
   if (m) m.style.display = 'none';
@@ -5430,6 +5354,14 @@ document.getElementById('wt-url-input')?.addEventListener('keydown', e => {
 
 // ═══════ Long-press on messages ═══════
 let _lpTimer = null;
+function replyFromMessageGroup(g) {
+  if (!g) return;
+  const id = g.dataset.messageId;
+  const msg = msgCache.get(String(id)) || {};
+  const mine = msg.sender === currentUser;
+  const name = mine ? tr('msg.you') : (document.getElementById('chat-with-name')?.innerText || currentChatFriend);
+  if (id) setReply(id, name, buildSnippet(msg));
+}
 if (chatBox) {
   chatBox.addEventListener('touchstart', e => {
     const g = e.target.closest?.('.msg-group');
@@ -5438,7 +5370,7 @@ if (chatBox) {
     _lpTimer = setTimeout(() => {
       _lpTimer = null;
       try { navigator.vibrate && navigator.vibrate(12); } catch(err){}
-      openMsgActions(g);
+      replyFromMessageGroup(g);
     }, 480);
   }, { passive: true });
   ['touchmove','touchend','touchcancel','scroll'].forEach(ev => {
@@ -5450,7 +5382,7 @@ if (chatBox) {
     const g = e.target.closest?.('.msg-group');
     if (g) {
       e.preventDefault();
-      openMsgActions(g);
+      replyFromMessageGroup(g);
     }
   });
   chatBox.addEventListener('scroll', () => {
