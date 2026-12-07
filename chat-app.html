@@ -1030,6 +1030,7 @@ html.app-fullscreen .screen { height:100dvh; height:var(--app-vh, 100dvh); max-h
       <div class="settings-section-body show" id="nona-badge-section-body">
         <p class="mazen-badge-intro">اختاري الشارة اللي تظهر جنب اسم Nona في الهيدر وقائمة الشات.</p>
         <div class="mazen-badge-options">
+          <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-own"><span class="mazen-badge-option-main"><span class="user-badge user-badge-own-crown nona-badge-preview"><i class="fa-solid fa-crown"></i> PRIN</span><strong>PRIN OWN</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-rose"><span class="mazen-badge-option-main"><span class="user-badge user-badge-nona user-badge-nona-prin-rose nona-badge-preview"><i class="fa-solid fa-crown"></i> PRIN</span><strong>PRIN Rose</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-spectrum"><span class="mazen-badge-option-main"><span class="user-badge user-badge-nona user-badge-nona-prin-spectrum nona-badge-preview"><i class="fa-solid fa-crown"></i> PRIN <i class="fa-solid fa-star"></i></span><strong>PRIN Spectrum</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-nona-badge="nona-prin-gold"><span class="mazen-badge-option-main"><span class="user-badge user-badge-nona user-badge-nona-prin-gold nona-badge-preview"><i class="fa-solid fa-crown"></i> PRIN</span><strong>PRIN Royal Gold</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
@@ -2766,7 +2767,7 @@ function handleBottomNav(action) {
 
 // ═══════ Account badges ═══════
 const MAZEN_BADGE_STYLES = new Set(['dev-neon','dev-spectrum','own-crown','none']);
-const NONA_BADGE_STYLES = new Set(['nona-prin-red','nona-prin-rose','nona-prin-spectrum','nona-prin-gold','nona-prin-pink','nona-prin-moon','nona-prin-celestial','none']);
+const NONA_BADGE_STYLES = new Set(['nona-prin-red','nona-prin-own','nona-prin-rose','nona-prin-spectrum','nona-prin-gold','nona-prin-pink','nona-prin-moon','nona-prin-celestial','none']);
 const NONA_BADGE_LABELS = new Set(['QN','QUE','RYL','Royal','PRIN','Moon','Soul of OWN','Heart of DEV','Hert']);
 let mazenBadgeStyle = 'dev-neon';
 let nonaBadgeStyle = 'nona-prin-rose';
@@ -2787,6 +2788,7 @@ function renderNonaBadge(username, style, label) {
   const word = NONA_BADGE_LABELS.has(label) ? label : nonaBadgeLabel;
   const sizeClass = word.length > 7 ? ' badge-long-label' : '';
   if (selected === 'none') return '';
+  if (selected === 'nona-prin-own') return '<span class="user-badge user-badge-own-crown" title="Nona badge"><i class="fa-solid fa-crown"></i> PRIN</span>';
   if (selected === 'nona-prin-spectrum') return `<span class="user-badge user-badge-nona user-badge-nona-prin-spectrum${sizeClass}" title="Nona badge"><i class="fa-solid fa-sparkles badge-sparkle"></i> ${word} <i class="fa-solid fa-star"></i></span>`;
   if (selected === 'nona-prin-gold') return `<span class="user-badge user-badge-nona user-badge-nona-prin-gold${sizeClass}" title="Nona badge"><i class="fa-solid fa-crown"></i> ${word} <i class="fa-solid fa-sparkles badge-sparkle"></i></span>`;
   if (selected === 'nona-prin-pink') return `<span class="user-badge user-badge-nona user-badge-nona-prin-pink${sizeClass}" title="Nona badge"><i class="fa-solid fa-heart badge-heart"></i> ${word} <i class="fa-solid fa-heart badge-heart"></i></span>`;
