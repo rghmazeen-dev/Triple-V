@@ -629,6 +629,16 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .msg-group.swiping .swipe-reply-icon, .msg-group.swipe-ready .swipe-reply-icon { transform:translateY(-50%) scale(1); opacity:1; }
 .dbl-heart { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); font-size:3rem; pointer-events:none; z-index:5; animation:none; }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
+.nona-mazen-heart-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; background:radial-gradient(circle,rgba(255,82,153,.08),transparent 58%); animation:nonaHeartOverlayIn .35s ease both; }
+.nona-mazen-heart-card { position:relative; width:min(76vw,330px); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 22px rgba(255,70,145,.42)); }
+.nona-mazen-heart-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.nona-mazen-heart-path { fill:none; stroke:#ff4f9a; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
+.nona-mazen-heart-message { position:relative; z-index:1; width:58%; color:#fff; text-align:center; font-size:clamp(.9rem,4vw,1.25rem); line-height:1.35; font-weight:800; text-shadow:0 2px 12px rgba(255,52,132,.8); opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
+@keyframes nonaHeartDraw { to { stroke-dashoffset:0; } }
+@keyframes nonaHeartGlow { from { filter:drop-shadow(0 0 2px #ff4f9a); } to { filter:drop-shadow(0 0 14px #ff4f9a); } }
+@keyframes nonaHeartTextIn { to { opacity:1; transform:scale(1); } }
+@keyframes nonaHeartOverlayIn { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .nona-mazen-heart-path { animation:none; stroke-dashoffset:0; } .nona-mazen-heart-message { animation:none; opacity:1; transform:none; } }
 @keyframes dblHeartPop { 0%{transform:translate(-50%,-50%) scale(0);opacity:0} 30%{transform:translate(-50%,-50%) scale(1.3);opacity:1} 70%{transform:translate(-50%,-50%) scale(1);opacity:1} 100%{transform:translate(-50%,-50%) scale(1.4);opacity:0} }
 #pinned-bar { display:none; align-items:center; gap:10px; background:var(--card-bg); border-bottom:1px solid var(--glass-border); padding:8px 14px; flex:0 0 auto; z-index:9; cursor:pointer; }
 #pinned-bar.show { display:flex; }
@@ -3671,6 +3681,25 @@ function setChatHeaderUserLabel(displayName, username) {
   el.innerHTML = `${escapeHtml(displayName || username || '')}${renderAccountBadge(username, isNonaUsername(username) ? nonaBadgeStyle : mazenBadgeStyle)}`;
 }
 
+function showNonaMazenGreeting(friend) {
+  if (String(currentUser || '').toLowerCase() !== 'nona') return;
+  if (String(friend || '').toLowerCase() !== 'mazen') return;
+  const key = 'pc-nona-mazen-heart-greeting-v1';
+  try { if (localStorage.getItem(key) === '1') return; localStorage.setItem(key, '1'); } catch(e) { return; }
+  const old = document.querySelector('.nona-mazen-heart-overlay');
+  if (old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'nona-mazen-heart-overlay';
+  overlay.innerHTML = `<div class="nona-mazen-heart-card" aria-hidden="true">
+    <svg class="nona-mazen-heart-svg" viewBox="0 0 100 100" role="presentation">
+      <path class="nona-mazen-heart-path" d="M50 86 C45 81 14 62 14 36 C14 18 36 11 50 29 C64 11 86 18 86 36 C86 62 55 81 50 86 Z"></path>
+    </svg>
+    <div class="nona-mazen-heart-message">🫂😍<br>B7bkk ya bnoty</div>
+  </div>`;
+  document.body.appendChild(overlay);
+  setTimeout(() => overlay.remove(), 5700);
+}
+
 // ═══════ Open Chat ═══════
 async function openChat(fn) {
   await refreshHiddenChatPartners();
@@ -3720,6 +3749,7 @@ async function openChat(fn) {
   applyCustomBg(fn);
   homeScreen.classList.remove('active');
   chatScreen.classList.add('active');
+  showNonaMazenGreeting(fn);
   _wasNearBottom = true;
   syncKeyboardPosition();
   updateComposerHeight();
