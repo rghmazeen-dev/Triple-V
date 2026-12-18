@@ -630,15 +630,18 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .dbl-heart { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); font-size:3rem; pointer-events:none; z-index:5; animation:none; }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
 .nona-mazen-heart-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; background:radial-gradient(circle,rgba(255,82,153,.08),transparent 58%); animation:nonaHeartOverlayIn .35s ease both; }
-.nona-mazen-heart-card { position:relative; width:min(76vw,330px); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 22px rgba(255,70,145,.42)); }
+.nona-mazen-heart-card { position:relative; width:min(92vw,470px); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 28px rgba(255,70,145,.48)); animation:nonaHeartPulse 1.15s ease-in-out 2.05s infinite; }
 .nona-mazen-heart-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.nona-mazen-heart-path { fill:none; stroke:#ff4f9a; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
-.nona-mazen-heart-message { position:relative; z-index:1; width:58%; color:#fff; text-align:center; font-size:clamp(.9rem,4vw,1.25rem); line-height:1.35; font-weight:800; text-shadow:0 2px 12px rgba(255,52,132,.8); opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
+.nona-mazen-heart-path { fill:none; stroke:#ff3f91; stroke-width:3.8; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
+.nona-mazen-heart-message { position:relative; z-index:2; width:68%; padding:12px 10px; border-radius:18px; background:rgba(255,255,255,.76); color:#080808; text-align:center; font-family:'Rakkas','Changa',serif; font-size:clamp(1.15rem,6vw,2rem); line-height:1.35; font-weight:900; letter-spacing:.2px; text-shadow:none; opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
+.nona-mazen-wave-heart { position:absolute; left:50%; top:50%; z-index:1; color:#ff4f9a; font-size:clamp(1.2rem,4.5vw,2rem); opacity:0; transform:translate(-50%,-50%) scale(.25); animation:nonaHeartWave 3.4s ease-out var(--wave-delay) infinite; filter:drop-shadow(0 0 7px rgba(255,60,145,.75)); }
 @keyframes nonaHeartDraw { to { stroke-dashoffset:0; } }
 @keyframes nonaHeartGlow { from { filter:drop-shadow(0 0 2px #ff4f9a); } to { filter:drop-shadow(0 0 14px #ff4f9a); } }
 @keyframes nonaHeartTextIn { to { opacity:1; transform:scale(1); } }
 @keyframes nonaHeartOverlayIn { from { opacity:0; } to { opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .nona-mazen-heart-path { animation:none; stroke-dashoffset:0; } .nona-mazen-heart-message { animation:none; opacity:1; transform:none; } }
+@keyframes nonaHeartPulse { 0%,100% { transform:scale(1); } 48% { transform:scale(1.075); } 70% { transform:scale(.985); } }
+@keyframes nonaHeartWave { 0% { opacity:0; transform:translate(-50%,-50%) scale(.25); } 14% { opacity:1; } 72% { opacity:.78; } 100% { opacity:0; transform:translate(calc(-50% + var(--wave-x)),calc(-50% + var(--wave-y))) scale(1.3); } }
+@media (prefers-reduced-motion:reduce) { .nona-mazen-heart-card { animation:none; } .nona-mazen-heart-path { animation:none; stroke-dashoffset:0; } .nona-mazen-heart-message { animation:none; opacity:1; transform:none; } .nona-mazen-wave-heart { animation:none; opacity:.75; } }
 @keyframes dblHeartPop { 0%{transform:translate(-50%,-50%) scale(0);opacity:0} 30%{transform:translate(-50%,-50%) scale(1.3);opacity:1} 70%{transform:translate(-50%,-50%) scale(1);opacity:1} 100%{transform:translate(-50%,-50%) scale(1.4);opacity:0} }
 #pinned-bar { display:none; align-items:center; gap:10px; background:var(--card-bg); border-bottom:1px solid var(--glass-border); padding:8px 14px; flex:0 0 auto; z-index:9; cursor:pointer; }
 #pinned-bar.show { display:flex; }
@@ -3684,7 +3687,7 @@ function setChatHeaderUserLabel(displayName, username) {
 function showNonaMazenGreeting(friend) {
   if (String(currentUser || '').toLowerCase() !== 'nona') return;
   if (String(friend || '').toLowerCase() !== 'mazen') return;
-  const key = 'pc-nona-mazen-heart-greeting-v1';
+  const key = 'pc-nona-mazen-heart-greeting-v2';
   try { if (localStorage.getItem(key) === '1') return; localStorage.setItem(key, '1'); } catch(e) { return; }
   const old = document.querySelector('.nona-mazen-heart-overlay');
   if (old) old.remove();
@@ -3694,10 +3697,23 @@ function showNonaMazenGreeting(friend) {
     <svg class="nona-mazen-heart-svg" viewBox="0 0 100 100" role="presentation">
       <path class="nona-mazen-heart-path" d="M50 86 C45 81 14 62 14 36 C14 18 36 11 50 29 C64 11 86 18 86 36 C86 62 55 81 50 86 Z"></path>
     </svg>
-    <div class="nona-mazen-heart-message">🫂😍<br>B7bkk ya bnoty</div>
+    <div class="nona-mazen-heart-message">😍🌍<br>B7bkk ya Nonty</div>
   </div>`;
   document.body.appendChild(overlay);
-  setTimeout(() => overlay.remove(), 5700);
+  const card = overlay.querySelector('.nona-mazen-heart-card');
+  const waveCount = 22;
+  for (let i = 0; i < waveCount; i++) {
+    const wave = document.createElement('span');
+    const angle = (Math.PI * 2 * i / waveCount) - Math.PI / 2;
+    const distance = 170 + (i % 4) * 28;
+    wave.className = 'nona-mazen-wave-heart';
+    wave.textContent = i % 3 === 0 ? '💗' : '💕';
+    wave.style.setProperty('--wave-x', `${Math.cos(angle) * distance}px`);
+    wave.style.setProperty('--wave-y', `${Math.sin(angle) * distance}px`);
+    wave.style.setProperty('--wave-delay', `${(i % 7) * .28}s`);
+    card?.appendChild(wave);
+  }
+  setTimeout(() => overlay.remove(), 5000);
 }
 
 // ═══════ Open Chat ═══════
