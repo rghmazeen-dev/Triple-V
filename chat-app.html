@@ -3688,7 +3688,12 @@ function showNonaMazenGreeting(friend) {
   if (String(currentUser || '').toLowerCase() !== 'nona') return;
   if (String(friend || '').toLowerCase() !== 'mazen') return;
   const key = 'pc-nona-mazen-heart-greeting-v2';
-  try { if (localStorage.getItem(key) === '1') return; localStorage.setItem(key, '1'); } catch(e) { return; }
+  const maxShows = 3;
+  try {
+    const shownCount = Math.min(parseInt(localStorage.getItem(key) || '0', 10) || 0, maxShows);
+    if (shownCount >= maxShows) return;
+    localStorage.setItem(key, String(shownCount + 1));
+  } catch(e) { return; }
   const old = document.querySelector('.nona-mazen-heart-overlay');
   if (old) old.remove();
   const overlay = document.createElement('div');
