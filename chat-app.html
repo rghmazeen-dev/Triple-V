@@ -632,8 +632,8 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .nona-mazen-heart-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; background:radial-gradient(circle,rgba(255,82,153,.08),transparent 58%); animation:nonaHeartOverlayIn .35s ease both; }
 .nona-mazen-heart-card { position:relative; width:min(92vw,470px); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 28px rgba(255,70,145,.48)); animation:nonaHeartPulse 1.15s ease-in-out 2.05s infinite; }
 .nona-mazen-heart-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.nona-mazen-heart-path { fill:none; stroke:#ff3f91; stroke-width:3.8; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
-.nona-mazen-heart-message { position:relative; z-index:2; width:68%; padding:12px 10px; border-radius:18px; background:rgba(255,255,255,.76); color:#080808; text-align:center; font-family:'Rakkas','Changa',serif; font-size:clamp(1.15rem,6vw,2rem); line-height:1.35; font-weight:900; letter-spacing:.2px; text-shadow:none; opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
+.nona-mazen-heart-path { fill:url(#nona-heart-fill); fill-opacity:.15; stroke:url(#nona-heart-stroke); stroke-width:2.15; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
+.nona-mazen-heart-message { position:relative; z-index:2; width:72%; padding:12px 10px; color:#080808; text-align:center; font-family:'Rakkas','Changa',serif; font-size:clamp(1.15rem,6vw,2rem); line-height:1.35; font-weight:900; letter-spacing:.2px; text-shadow:0 1px 0 rgba(255,255,255,.35); opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
 .nona-mazen-wave-heart { position:absolute; left:50%; top:50%; z-index:1; color:#ff4f9a; font-size:clamp(1.2rem,4.5vw,2rem); opacity:0; transform:translate(-50%,-50%) scale(.25); animation:nonaHeartWave 3.4s ease-out var(--wave-delay) infinite; filter:drop-shadow(0 0 7px rgba(255,60,145,.75)); }
 @keyframes nonaHeartDraw { to { stroke-dashoffset:0; } }
 @keyframes nonaHeartGlow { from { filter:drop-shadow(0 0 2px #ff4f9a); } to { filter:drop-shadow(0 0 14px #ff4f9a); } }
@@ -3695,6 +3695,19 @@ function showNonaMazenGreeting(friend) {
   overlay.className = 'nona-mazen-heart-overlay';
   overlay.innerHTML = `<div class="nona-mazen-heart-card" aria-hidden="true">
     <svg class="nona-mazen-heart-svg" viewBox="0 0 100 100" role="presentation">
+      <defs>
+        <linearGradient id="nona-heart-stroke" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ff8fc4"></stop>
+          <stop offset="42%" stop-color="#ff3f91"></stop>
+          <stop offset="72%" stop-color="#d936ff"></stop>
+          <stop offset="100%" stop-color="#ff78b5"></stop>
+        </linearGradient>
+        <linearGradient id="nona-heart-fill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffb7da"></stop>
+          <stop offset="50%" stop-color="#ff4f9a"></stop>
+          <stop offset="100%" stop-color="#b93cff"></stop>
+        </linearGradient>
+      </defs>
       <path class="nona-mazen-heart-path" d="M50 86 C45 81 14 62 14 36 C14 18 36 11 50 29 C64 11 86 18 86 36 C86 62 55 81 50 86 Z"></path>
     </svg>
     <div class="nona-mazen-heart-message">😍🌍<br>B7bkk ya Nonty</div>
