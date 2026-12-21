@@ -631,6 +631,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
  .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; overflow:hidden; background:radial-gradient(circle at 50% 48%,rgba(255,98,166,.16),transparent 58%); animation:tulipWelcomeIn .55s ease both; }
  .tulip-welcome-card { position:relative; width:min(88vw,430px); height:min(88vh,600px); display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 24px rgba(255,76,143,.42)); animation:tulipBouquetBreath 2.6s ease-in-out .8s infinite; }
+ .tulip-welcome-video { width:100%; height:100%; object-fit:contain; border-radius:18px; background:#050505; box-shadow:0 0 34px rgba(255,76,143,.35); }
  .tulip-welcome-svg { width:100%; height:100%; overflow:visible; }
  .tulip-stem { stroke:#4d873f; stroke-width:5; stroke-linecap:round; fill:none; transform-origin:bottom; animation:tulipStemSway 3.2s ease-in-out infinite alternate; }
  .tulip-leaf { fill:#6da94c; opacity:.9; transform-origin:center; animation:tulipLeafSway 2.8s ease-in-out infinite alternate; }
@@ -3695,37 +3696,11 @@ function showTulipWelcome(username = currentUser) {
   if (old) old.remove();
   const overlay = document.createElement('div');
   overlay.className = 'tulip-welcome-overlay';
-  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true">
-    <svg class="tulip-welcome-svg" viewBox="0 0 360 520" role="presentation">
-      <defs>
-        <linearGradient id="tulipPink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb5d6"/><stop offset=".48" stop-color="#ff4d96"/><stop offset="1" stop-color="#b92572"/></linearGradient>
-        <linearGradient id="tulipCoral" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd0bd"/><stop offset=".5" stop-color="#ff7898"/><stop offset="1" stop-color="#d92d68"/></linearGradient>
-        <linearGradient id="tulipPurple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e9b9ff"/><stop offset=".5" stop-color="#ad57cf"/><stop offset="1" stop-color="#702d91"/></linearGradient>
-      </defs>
-      <g opacity=".96">
-        <path class="tulip-stem" d="M180 480 Q174 340 180 184"/><path class="tulip-stem" d="M180 480 Q128 348 90 238"/><path class="tulip-stem" d="M180 480 Q235 340 270 208"/><path class="tulip-stem" d="M180 480 Q154 330 145 132"/><path class="tulip-stem" d="M180 480 Q210 340 220 116"/><path class="tulip-stem" d="M180 480 Q102 368 55 300"/>
-        <path class="tulip-leaf" d="M174 398 Q104 348 61 365 Q105 412 174 419Z"/><path class="tulip-leaf" d="M187 386 Q246 332 294 346 Q258 401 187 411Z"/><path class="tulip-leaf" d="M162 446 Q112 418 79 439 Q119 471 168 464Z"/>
-        <g class="tulip-flower" style="animation-delay:.05s" transform="translate(66 178)"><path class="tulip-petal" fill="url(#tulipCoral)" d="M-31 24 Q-37-25-13-44 Q0-19 12-44 Q38-20 30 24 Q0 47-31 24Z"/></g>
-        <g class="tulip-flower" style="animation-delay:.18s" transform="translate(145 93)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
-        <g class="tulip-flower" style="animation-delay:.3s" transform="translate(220 78)"><path class="tulip-petal" fill="url(#tulipPurple)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
-        <g class="tulip-flower" style="animation-delay:.42s" transform="translate(270 170)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
-        <g class="tulip-flower" style="animation-delay:.54s" transform="translate(180 184)"><path class="tulip-petal" fill="url(#tulipCoral)" d="M-39 31 Q-43-35-15-57 Q0-28 15-57 Q44-31 36 31 Q0 55-39 31Z"/></g>
-        <g class="tulip-flower" style="animation-delay:.66s" transform="translate(98 270)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-30 22 Q-34-26-12-43 Q0-18 12-43 Q35-22 28 22 Q0 42-30 22Z"/></g>
-      </g>
-    </svg>
-  </div>`;
-  const card = overlay.querySelector('.tulip-welcome-card');
-  for (let i = 0; i < 18; i++) {
-    const petal = document.createElement('span');
-    petal.className = 'tulip-falling-petal';
-    petal.textContent = i % 3 === 0 ? '🌸' : '🌷';
-    petal.style.left = `${4 + ((i * 37) % 92)}%`;
-    petal.style.setProperty('--petal-x', `${((i % 5) - 2) * 55}px`);
-    petal.style.setProperty('--petal-delay', `${(i % 9) * .22}s`);
-    card?.appendChild(petal);
-  }
+  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" src="assets/tulip_bouquet.mp4" autoplay muted playsinline preload="auto"></video></div>`;
+  const video = overlay.querySelector('.tulip-welcome-video');
   document.body.appendChild(overlay);
-  setTimeout(() => overlay.remove(), 6500);
+  video?.addEventListener('ended', () => overlay.remove(), { once: true });
+  setTimeout(() => overlay.remove(), 16000);
 }
 
 // ═══════ Open Chat ═══════
