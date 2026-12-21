@@ -629,19 +629,22 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .msg-group.swiping .swipe-reply-icon, .msg-group.swipe-ready .swipe-reply-icon { transform:translateY(-50%) scale(1); opacity:1; }
 .dbl-heart { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); font-size:3rem; pointer-events:none; z-index:5; animation:none; }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
-.nona-mazen-heart-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; background:radial-gradient(circle,rgba(255,82,153,.08),transparent 58%); animation:nonaHeartOverlayIn .35s ease both; }
-.nona-mazen-heart-card { position:relative; width:min(92vw,470px); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 28px rgba(255,70,145,.48)); animation:nonaHeartPulse 1.15s ease-in-out 2.05s infinite; }
-.nona-mazen-heart-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.nona-mazen-heart-path { fill:url(#nona-heart-fill); fill-opacity:.15; stroke:url(#nona-heart-stroke); stroke-width:2.15; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:470; stroke-dashoffset:470; animation:nonaHeartDraw 2.35s cubic-bezier(.35,.02,.2,1) forwards, nonaHeartGlow 1.35s ease-in-out 2.1s infinite alternate; }
-.nona-mazen-heart-message { position:relative; z-index:2; width:72%; padding:12px 10px; color:#080808; text-align:center; font-family:'Rakkas','Changa',serif; font-size:clamp(1.15rem,6vw,2rem); line-height:1.35; font-weight:900; letter-spacing:.2px; text-shadow:0 1px 0 rgba(255,255,255,.35); opacity:0; transform:scale(.7); animation:nonaHeartTextIn .65s cubic-bezier(.2,1.5,.4,1) 2.05s forwards; }
-.nona-mazen-wave-heart { position:absolute; left:50%; top:50%; z-index:1; color:#ff4f9a; font-size:clamp(1.2rem,4.5vw,2rem); opacity:0; transform:translate(-50%,-50%) scale(.25); animation:nonaHeartWave 3.4s ease-out var(--wave-delay) infinite; filter:drop-shadow(0 0 7px rgba(255,60,145,.75)); }
-@keyframes nonaHeartDraw { to { stroke-dashoffset:0; } }
-@keyframes nonaHeartGlow { from { filter:drop-shadow(0 0 2px #ff4f9a); } to { filter:drop-shadow(0 0 14px #ff4f9a); } }
-@keyframes nonaHeartTextIn { to { opacity:1; transform:scale(1); } }
-@keyframes nonaHeartOverlayIn { from { opacity:0; } to { opacity:1; } }
-@keyframes nonaHeartPulse { 0%,100% { transform:scale(1); } 48% { transform:scale(1.075); } 70% { transform:scale(.985); } }
-@keyframes nonaHeartWave { 0% { opacity:0; transform:translate(-50%,-50%) scale(.25); } 14% { opacity:1; } 72% { opacity:.78; } 100% { opacity:0; transform:translate(calc(-50% + var(--wave-x)),calc(-50% + var(--wave-y))) scale(1.3); } }
-@media (prefers-reduced-motion:reduce) { .nona-mazen-heart-card { animation:none; } .nona-mazen-heart-path { animation:none; stroke-dashoffset:0; } .nona-mazen-heart-message { animation:none; opacity:1; transform:none; } .nona-mazen-wave-heart { animation:none; opacity:.75; } }
+ .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; overflow:hidden; background:radial-gradient(circle at 50% 48%,rgba(255,98,166,.16),transparent 58%); animation:tulipWelcomeIn .55s ease both; }
+ .tulip-welcome-card { position:relative; width:min(88vw,430px); height:min(88vh,600px); display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 24px rgba(255,76,143,.42)); animation:tulipBouquetBreath 2.6s ease-in-out .8s infinite; }
+ .tulip-welcome-svg { width:100%; height:100%; overflow:visible; }
+ .tulip-stem { stroke:#4d873f; stroke-width:5; stroke-linecap:round; fill:none; transform-origin:bottom; animation:tulipStemSway 3.2s ease-in-out infinite alternate; }
+ .tulip-leaf { fill:#6da94c; opacity:.9; transform-origin:center; animation:tulipLeafSway 2.8s ease-in-out infinite alternate; }
+ .tulip-flower { transform-box:fill-box; transform-origin:50% 100%; animation:tulipBloom .8s cubic-bezier(.2,1.5,.4,1) both, tulipSway 3s ease-in-out 1s infinite alternate; }
+ .tulip-petal { stroke:rgba(116,20,64,.28); stroke-width:1.5; }
+ .tulip-falling-petal { position:absolute; top:-8%; color:#ff80b7; font-size:clamp(1.2rem,5vw,2rem); opacity:0; animation:tulipPetalFall 4.8s ease-in var(--petal-delay) infinite; filter:drop-shadow(0 0 6px rgba(255,75,150,.65)); }
+ @keyframes tulipWelcomeIn { from { opacity:0; } to { opacity:1; } }
+ @keyframes tulipBouquetBreath { 0%,100% { transform:scale(1) translateY(0); } 50% { transform:scale(1.025) translateY(-5px); } }
+ @keyframes tulipBloom { from { opacity:0; transform:scale(.12) translateY(28px); } to { opacity:1; transform:scale(1) translateY(0); } }
+ @keyframes tulipSway { from { rotate:-1.5deg; } to { rotate:1.5deg; } }
+ @keyframes tulipStemSway { from { rotate:-1deg; } to { rotate:1deg; } }
+ @keyframes tulipLeafSway { from { rotate:-4deg; } to { rotate:4deg; } }
+ @keyframes tulipPetalFall { 0% { opacity:0; transform:translate3d(0,-12vh,0) rotate(0deg) scale(.6); } 12% { opacity:.95; } 100% { opacity:0; transform:translate3d(var(--petal-x),112vh,0) rotate(480deg) scale(1.1); } }
+ @media (prefers-reduced-motion:reduce) { .tulip-welcome-card,.tulip-flower,.tulip-stem,.tulip-leaf,.tulip-falling-petal { animation:none; } .tulip-flower { opacity:1; } }
 @keyframes dblHeartPop { 0%{transform:translate(-50%,-50%) scale(0);opacity:0} 30%{transform:translate(-50%,-50%) scale(1.3);opacity:1} 70%{transform:translate(-50%,-50%) scale(1);opacity:1} 100%{transform:translate(-50%,-50%) scale(1.4);opacity:0} }
 #pinned-bar { display:none; align-items:center; gap:10px; background:var(--card-bg); border-bottom:1px solid var(--glass-border); padding:8px 14px; flex:0 0 auto; z-index:9; cursor:pointer; }
 #pinned-bar.show { display:flex; }
@@ -2287,6 +2290,7 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   currentAccountData = data;
   hiddenChatPartners = new Set();
   showArchivedChats = false;
+  setTimeout(() => showTulipWelcome(currentUser), 180);
   loadNotificationsForUser();
   document.getElementById('welcome-text').innerText = t('home.welcome') + currentUser;
   authScreen.classList.remove('active');
@@ -3684,47 +3688,44 @@ function setChatHeaderUserLabel(displayName, username) {
   el.innerHTML = `${escapeHtml(displayName || username || '')}${renderAccountBadge(username, isNonaUsername(username) ? nonaBadgeStyle : mazenBadgeStyle)}`;
 }
 
-function showNonaMazenGreeting(friend) {
-  if (String(currentUser || '').toLowerCase() !== 'nona') return;
-  if (String(friend || '').toLowerCase() !== 'mazen') return;
-  const old = document.querySelector('.nona-mazen-heart-overlay');
+function showTulipWelcome(username = currentUser) {
+  const account = String(username || '').trim().toLowerCase();
+  if (!['shuu', 'nona'].includes(account)) return;
+  const old = document.querySelector('.tulip-welcome-overlay');
   if (old) old.remove();
   const overlay = document.createElement('div');
-  overlay.className = 'nona-mazen-heart-overlay';
-  overlay.innerHTML = `<div class="nona-mazen-heart-card" aria-hidden="true">
-    <svg class="nona-mazen-heart-svg" viewBox="0 0 100 100" role="presentation">
+  overlay.className = 'tulip-welcome-overlay';
+  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true">
+    <svg class="tulip-welcome-svg" viewBox="0 0 360 520" role="presentation">
       <defs>
-        <linearGradient id="nona-heart-stroke" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ff8fc4"></stop>
-          <stop offset="42%" stop-color="#ff3f91"></stop>
-          <stop offset="72%" stop-color="#d936ff"></stop>
-          <stop offset="100%" stop-color="#ff78b5"></stop>
-        </linearGradient>
-        <linearGradient id="nona-heart-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ffb7da"></stop>
-          <stop offset="50%" stop-color="#ff4f9a"></stop>
-          <stop offset="100%" stop-color="#b93cff"></stop>
-        </linearGradient>
+        <linearGradient id="tulipPink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb5d6"/><stop offset=".48" stop-color="#ff4d96"/><stop offset="1" stop-color="#b92572"/></linearGradient>
+        <linearGradient id="tulipCoral" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd0bd"/><stop offset=".5" stop-color="#ff7898"/><stop offset="1" stop-color="#d92d68"/></linearGradient>
+        <linearGradient id="tulipPurple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e9b9ff"/><stop offset=".5" stop-color="#ad57cf"/><stop offset="1" stop-color="#702d91"/></linearGradient>
       </defs>
-      <path class="nona-mazen-heart-path" d="M50 86 C45 81 14 62 14 36 C14 18 36 11 50 29 C64 11 86 18 86 36 C86 62 55 81 50 86 Z"></path>
+      <g opacity=".96">
+        <path class="tulip-stem" d="M180 480 Q174 340 180 184"/><path class="tulip-stem" d="M180 480 Q128 348 90 238"/><path class="tulip-stem" d="M180 480 Q235 340 270 208"/><path class="tulip-stem" d="M180 480 Q154 330 145 132"/><path class="tulip-stem" d="M180 480 Q210 340 220 116"/><path class="tulip-stem" d="M180 480 Q102 368 55 300"/>
+        <path class="tulip-leaf" d="M174 398 Q104 348 61 365 Q105 412 174 419Z"/><path class="tulip-leaf" d="M187 386 Q246 332 294 346 Q258 401 187 411Z"/><path class="tulip-leaf" d="M162 446 Q112 418 79 439 Q119 471 168 464Z"/>
+        <g class="tulip-flower" style="animation-delay:.05s" transform="translate(66 178)"><path class="tulip-petal" fill="url(#tulipCoral)" d="M-31 24 Q-37-25-13-44 Q0-19 12-44 Q38-20 30 24 Q0 47-31 24Z"/></g>
+        <g class="tulip-flower" style="animation-delay:.18s" transform="translate(145 93)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
+        <g class="tulip-flower" style="animation-delay:.3s" transform="translate(220 78)"><path class="tulip-petal" fill="url(#tulipPurple)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
+        <g class="tulip-flower" style="animation-delay:.42s" transform="translate(270 170)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-34 27 Q-38-30-13-49 Q0-22 13-49 Q39-26 31 27 Q0 48-34 27Z"/></g>
+        <g class="tulip-flower" style="animation-delay:.54s" transform="translate(180 184)"><path class="tulip-petal" fill="url(#tulipCoral)" d="M-39 31 Q-43-35-15-57 Q0-28 15-57 Q44-31 36 31 Q0 55-39 31Z"/></g>
+        <g class="tulip-flower" style="animation-delay:.66s" transform="translate(98 270)"><path class="tulip-petal" fill="url(#tulipPink)" d="M-30 22 Q-34-26-12-43 Q0-18 12-43 Q35-22 28 22 Q0 42-30 22Z"/></g>
+      </g>
     </svg>
-    <div class="nona-mazen-heart-message">😍🌍<br>B7bkk ya Nonty</div>
   </div>`;
-  document.body.appendChild(overlay);
-  const card = overlay.querySelector('.nona-mazen-heart-card');
-  const waveCount = 22;
-  for (let i = 0; i < waveCount; i++) {
-    const wave = document.createElement('span');
-    const angle = (Math.PI * 2 * i / waveCount) - Math.PI / 2;
-    const distance = 170 + (i % 4) * 28;
-    wave.className = 'nona-mazen-wave-heart';
-    wave.textContent = i % 3 === 0 ? '💗' : '💕';
-    wave.style.setProperty('--wave-x', `${Math.cos(angle) * distance}px`);
-    wave.style.setProperty('--wave-y', `${Math.sin(angle) * distance}px`);
-    wave.style.setProperty('--wave-delay', `${(i % 7) * .28}s`);
-    card?.appendChild(wave);
+  const card = overlay.querySelector('.tulip-welcome-card');
+  for (let i = 0; i < 18; i++) {
+    const petal = document.createElement('span');
+    petal.className = 'tulip-falling-petal';
+    petal.textContent = i % 3 === 0 ? '🌸' : '🌷';
+    petal.style.left = `${4 + ((i * 37) % 92)}%`;
+    petal.style.setProperty('--petal-x', `${((i % 5) - 2) * 55}px`);
+    petal.style.setProperty('--petal-delay', `${(i % 9) * .22}s`);
+    card?.appendChild(petal);
   }
-  setTimeout(() => overlay.remove(), 5000);
+  document.body.appendChild(overlay);
+  setTimeout(() => overlay.remove(), 6500);
 }
 
 // ═══════ Open Chat ═══════
@@ -3776,7 +3777,6 @@ async function openChat(fn) {
   applyCustomBg(fn);
   homeScreen.classList.remove('active');
   chatScreen.classList.add('active');
-  showNonaMazenGreeting(fn);
   _wasNearBottom = true;
   syncKeyboardPosition();
   updateComposerHeight();
