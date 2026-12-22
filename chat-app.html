@@ -629,9 +629,14 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .msg-group.swiping .swipe-reply-icon, .msg-group.swipe-ready .swipe-reply-icon { transform:translateY(-50%) scale(1); opacity:1; }
 .dbl-heart { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); font-size:3rem; pointer-events:none; z-index:5; animation:none; }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
- .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; overflow:hidden; background:radial-gradient(circle at 50% 48%,rgba(255,98,166,.16),transparent 58%); animation:tulipWelcomeIn .55s ease both; }
- .tulip-welcome-card { position:relative; width:min(88vw,430px); height:min(88vh,600px); display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 24px rgba(255,76,143,.42)); animation:tulipBouquetBreath 2.6s ease-in-out .8s infinite; }
- .tulip-welcome-video { width:100%; height:100%; object-fit:contain; border-radius:18px; background:#050505; box-shadow:0 0 34px rgba(255,76,143,.35); }
+ .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:none; overflow:hidden; background:radial-gradient(circle at 50% 42%,rgba(255,98,166,.20),rgba(255,98,166,.05) 42%,transparent 68%); animation:tulipWelcomeIn .55s ease both; }
+ .tulip-welcome-card { position:relative; width:min(92vw,460px); height:min(92vh,640px); display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 0 26px rgba(255,76,143,.45)); animation:tulipBouquetBreath 2.6s ease-in-out .8s infinite; }
+ .tulip-welcome-video { width:100%; height:100%; object-fit:contain; background:transparent; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 72% 78% at 50% 46%,#000 58%,transparent 98%); mask-image:radial-gradient(ellipse 72% 78% at 50% 46%,#000 58%,transparent 98%); }
+ .tulip-welcome-caption { position:absolute; left:50%; bottom:4%; transform:translateX(-50%); width:min(88vw,420px); text-align:center; color:#fff; font-family:Georgia,'Times New Roman',serif; font-style:italic; font-size:clamp(1.05rem,4.6vw,1.45rem); line-height:1.45; text-shadow:0 2px 18px rgba(255,76,143,.85),0 1px 4px rgba(0,0,0,.65); opacity:0; animation:tulipCaptionIn 1.2s ease 1.1s both; }
+ .tulip-welcome-caption small { display:block; margin-top:6px; font-family:inherit; font-size:.72em; letter-spacing:.14em; text-transform:uppercase; color:#ffd3e6; }
+ .tulip-sparkle { position:absolute; color:#ffd3e6; text-shadow:0 0 12px rgba(255,128,183,.95); opacity:0; animation:tulipSparkle 2.8s ease-in-out var(--sparkle-delay) infinite; }
+ @keyframes tulipCaptionIn { from { opacity:0; transform:translate(-50%,14px); } to { opacity:1; transform:translate(-50%,0); } }
+ @keyframes tulipSparkle { 0%,100% { opacity:0; transform:scale(.5) rotate(0deg); } 50% { opacity:1; transform:scale(1.25) rotate(35deg); } }
  .tulip-welcome-svg { width:100%; height:100%; overflow:visible; }
  .tulip-stem { stroke:#4d873f; stroke-width:5; stroke-linecap:round; fill:none; transform-origin:bottom; animation:tulipStemSway 3.2s ease-in-out infinite alternate; }
  .tulip-leaf { fill:#6da94c; opacity:.9; transform-origin:center; animation:tulipLeafSway 2.8s ease-in-out infinite alternate; }
@@ -3696,7 +3701,9 @@ function showTulipWelcome(username = currentUser) {
   if (old) old.remove();
   const overlay = document.createElement('div');
   overlay.className = 'tulip-welcome-overlay';
-  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" src="assets/tulip_bouquet.mp4" autoplay muted playsinline preload="auto"></video></div>`;
+  const sparkles = [[12,18],[84,14],[20,72],[88,66],[50,8],[70,84]].map(([x,y],i) => `<span class="tulip-sparkle" style="left:${x}%;top:${y}%;--sparkle-delay:${i * .45}s">✦</span>`).join('');
+  const petals = Array.from({ length: 10 }, (_, i) => `<span class="tulip-falling-petal" style="left:${6 + i * 9}%;--petal-delay:${i * .55}s;--petal-x:${(i % 2 ? 1 : -1) * (24 + i * 4)}px">❀</span>`).join('');
+  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" src="assets/tulip_bouquet.mp4" autoplay muted playsinline preload="auto"></video>${sparkles}${petals}<div class="tulip-welcome-caption">Nona, every rose in this bouquet blooms a little brighter because of you.<small>For Nona, with all my heart</small></div></div>`;
   const video = overlay.querySelector('.tulip-welcome-video');
   document.body.appendChild(overlay);
   video?.addEventListener('ended', () => overlay.remove(), { once: true });
@@ -3803,7 +3810,7 @@ async function openChat(fn) {
   }
 
   if (messageSubscription) c.removeChannel(messageSubscription);
-  messageSubscription = c.channel(`chat_${currentUser}_${fn}`)
+  messageSubscription = c.channel(`chat_${currentUser}_${fn}_${Date.now()}`)
     // Listen to the table and let the client-side conversation guard decide
     // whether the event belongs to this open chat. This avoids Realtime filter
     // misses caused by casing or special characters in usernames.
@@ -3812,6 +3819,11 @@ async function openChat(fn) {
     .subscribe(status => {
       updateConnBanner(status);
       if (status === 'SUBSCRIBED') pollConversationMessages(fn, loadToken);
+      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentChatFriend === fn && chatScreen.classList.contains('active')) {
+        setTimeout(() => {
+          if (currentChatFriend === fn && chatScreen.classList.contains('active')) pollConversationMessages(fn, loadToken);
+        }, 1200);
+      }
     });
 
   messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1500);
@@ -3876,33 +3888,40 @@ async function pollConversationMessages(friend, loadToken) {
   if (!c) return;
   messagePollInFlight.add(friend);
   try {
+    const since = latestMessageAt
+      ? new Date(Date.parse(latestMessageAt) - 2000).toISOString()
+      : new Date(Date.now() - 15000).toISOString();
     const restRows = async (sender, receiver) => {
       const params = new URLSearchParams({
         select: '*',
         sender: `eq.${sender}`,
         receiver: `eq.${receiver}`,
-        order: 'created_at.desc',
-        limit: String(PAGE_SIZE)
+        created_at: `gt.${since}`,
+        order: 'created_at.asc',
+        limit: '100'
       });
-      const response = await fetch(`${SUPABASE_URL}/rest/v1/private_messages?${params.toString()}`, {
-        method: 'GET', cache: 'no-store', headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          'Cache-Control': 'no-cache'
-        }
-      });
-      if (!response.ok) throw new Error(`Message sync HTTP ${response.status}`);
-      return response.json();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(`${SUPABASE_URL}/rest/v1/private_messages?${params.toString()}`, {
+          method: 'GET', cache: 'no-store', signal: controller.signal, headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+            'Cache-Control': 'no-cache'
+          }
+        });
+        if (!response.ok) throw new Error(`Message sync HTTP ${response.status}`);
+        return await response.json();
+      } finally { clearTimeout(timer); }
     };
     const [sentRows, receivedRows] = await Promise.all([
       restRows(currentUser, friend),
       restRows(friend, currentUser)
     ]);
     const data = [...(sentRows || []), ...(receivedRows || [])]
-      .sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''))
-      .slice(-PAGE_SIZE);
+      .sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
     if (loadToken !== messageLoadSequence || currentChatFriend !== friend || !chatScreen.classList.contains('active')) return;
-    (data || []).slice().reverse().forEach(message => {
+    (data || []).forEach(message => {
       const createdAt = Date.parse(message.created_at || '');
       if (Number.isFinite(createdAt) && (!latestMessageAt || createdAt > Date.parse(latestMessageAt))) latestMessageAt = message.created_at;
       if (isOldHiddenMessage(friend, message.created_at)) return;
@@ -4433,6 +4452,14 @@ window.addEventListener('offline', () => updateConnBanner(null));
 window.addEventListener('online', () => {
   if (currentChatFriend && chatScreen.classList.contains('active')) pollConversationMessages(currentChatFriend, messageLoadSequence);
 });
+['focus','pageshow'].forEach(eventName => window.addEventListener(eventName, () => {
+  if (currentChatFriend && chatScreen.classList.contains('active')) pollConversationMessages(currentChatFriend, messageLoadSequence);
+}, { passive:true }));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentChatFriend && chatScreen.classList.contains('active')) {
+    pollConversationMessages(currentChatFriend, messageLoadSequence);
+  }
+}, { passive:true });
 </script>
 <script>
 'use strict';
