@@ -2821,7 +2821,7 @@ function syncBottomNav() {
   const auth = document.getElementById('auth-screen');
   const home = document.getElementById('home-screen');
   const chat = document.getElementById('chat-screen');
-  const visible = !!auth && !auth.classList.contains('active') && (!!home?.classList.contains('active') || !!chat?.classList.contains('active'));
+  const visible = !!auth && !auth.classList.contains('active') && !!home?.classList.contains('active') && !chat?.classList.contains('active');
   nav.classList.toggle('show', visible);
   document.body.classList.toggle('bottom-nav-visible', visible);
   nav.querySelectorAll('[data-bottom-nav]').forEach(item => item.classList.toggle('active', item.dataset.bottomNav === 'chatting' && document.getElementById('chat-screen')?.classList.contains('active')));
