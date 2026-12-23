@@ -1683,6 +1683,7 @@ let messageSubscription = null;
 let messagePollTimer = null;
 let messageLoadSequence = 0;
 let latestMessageAt = null;
+let lastMessageId = 0;
 const messagePollInFlight = new Set();
 let userStatusSubscription = null;
 let presenceChannel = null;
@@ -3756,6 +3757,7 @@ async function openChat(fn) {
   if (messagePollTimer) clearInterval(messagePollTimer);
   messagePollTimer = null;
   latestMessageAt = null;
+  lastMessageId = 0;
   currentChatFriend = fn;
   markSeen(fn);
   clearReply();
@@ -3819,10 +3821,21 @@ async function openChat(fn) {
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
   {
-    const { data, error } = await c.from('private_messages').select('*').or(pairFilter(fn)).order('created_at', { ascending: false }).limit(PAGE_SIZE);
+    const [sentRes, receivedRes] = await Promise.all([
+      c.from('private_messages').select('*').eq('sender', currentUser).eq('receiver', fn).order('id', { ascending: false }).limit(PAGE_SIZE),
+      c.from('private_messages').select('*').eq('sender', fn).eq('receiver', currentUser).order('id', { ascending: false }).limit(PAGE_SIZE)
+    ]);
+    const error = sentRes.error || receivedRes.error;
+    const data = [...(sentRes.data || []), ...(receivedRes.data || [])]
+      .sort((a, b) => Number(b.id) - Number(a.id)).slice(0, PAGE_SIZE);
     if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
     const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
     latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
+    lastMessageId = visibleData.length ? Math.max(...visibleData.map(m => Number(m.id) || 0)) : 0;
+    if (!lastMessageId) {
+      const { data: newest } = await c.from('private_messages').select('id').order('id', { ascending: false }).limit(1);
+      lastMessageId = Number(newest?.[0]?.id) || 0;
+    }
     if (error) {
       console.error(error);
       chatBox.innerHTML = `<div style="text-align:center;color:#ff4d4d;margin-top:20px;">${t('chat.error.load')}</div>`;
@@ -3859,7 +3872,7 @@ async function openChat(fn) {
       }
     });
 
-  messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1500);
+  messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1000);
   // Do not wait for Realtime's subscription callback. The REST fallback is
   // the reliable path on mobile networks and must start immediately.
   pollConversationMessages(fn, loadToken);
@@ -3891,6 +3904,7 @@ function handleIncomingMessage(m) {
   if (!isMine) recordLastSeen(friend, new Date(m.created_at).getTime() || Date.now());
   const createdAt = Date.parse(m.created_at || '');
   if (Number.isFinite(createdAt) && (!latestMessageAt || createdAt > Date.parse(latestMessageAt))) latestMessageAt = m.created_at;
+  if (Number(m.id) > lastMessageId) lastMessageId = Number(m.id);
   if (friendKey === String(currentChatFriend || '').toLowerCase() && chatScreen.classList.contains('active')) {
     if (chatBox.querySelector(`[data-message-id="${CSS.escape(String(m.id))}"]`)) return;
     const ph = chatBox.querySelector('.empty-chat-message');
@@ -3921,38 +3935,26 @@ async function pollConversationMessages(friend, loadToken) {
   if (!c) return;
   messagePollInFlight.add(friend);
   try {
-    const since = latestMessageAt
-      ? new Date(Date.parse(latestMessageAt) - 2000).toISOString()
-      : new Date(Date.now() - 15000).toISOString();
-    const restRows = async (sender, receiver) => {
-      const params = new URLSearchParams({
-        select: '*',
-        sender: `eq.${sender}`,
-        receiver: `eq.${receiver}`,
-        created_at: `gt.${since}`,
-        order: 'created_at.asc',
-        limit: '100'
+    const params = new URLSearchParams({
+      select: '*',
+      id: `gt.${lastMessageId}`,
+      or: `(${pairFilter(friend)})`,
+      order: 'id.asc',
+      limit: '100'
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let data;
+    try {
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/private_messages?${params.toString()}`, {
+        method: 'GET', cache: 'no-store', signal: controller.signal, headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        }
       });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/private_messages?${params.toString()}`, {
-          method: 'GET', cache: 'no-store', signal: controller.signal, headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-            'Cache-Control': 'no-cache'
-          }
-        });
-        if (!response.ok) throw new Error(`Message sync HTTP ${response.status}`);
-        return await response.json();
-      } finally { clearTimeout(timer); }
-    };
-    const [sentRows, receivedRows] = await Promise.all([
-      restRows(currentUser, friend),
-      restRows(friend, currentUser)
-    ]);
-    const data = [...(sentRows || []), ...(receivedRows || [])]
-      .sort((a, b) => Date.parse(a.created_at || '') - Date.parse(b.created_at || ''));
+      if (!response.ok) throw new Error(`Message sync HTTP ${response.status}`);
+      data = await response.json();
+    } finally { clearTimeout(timer); }
     if (loadToken !== messageLoadSequence || currentChatFriend !== friend || !chatScreen.classList.contains('active')) return;
     (data || []).forEach(message => {
       const createdAt = Date.parse(message.created_at || '');
