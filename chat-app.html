@@ -1684,6 +1684,7 @@ let messagePollTimer = null;
 let messageLoadSequence = 0;
 let latestMessageAt = null;
 let lastMessageId = 0;
+let lastReactionRefreshAt = 0;
 const messagePollInFlight = new Set();
 let userStatusSubscription = null;
 let presenceChannel = null;
@@ -3509,6 +3510,13 @@ function subscribeHomeMessageFeed() {
       if (chatScreen?.classList.contains('active')) handleUpdatedMessage(row);
       else scheduleRecentChatsRefresh();
     })
+    .on('postgres_changes', { event:'*', schema:'public', table:'message_reactions' }, p => {
+      const cid = p.new?.message_id || p.old?.message_id;
+      if (!cid || !chatScreen?.classList.contains('active')) return;
+      const em = p.new?.emoji || p.old?.emoji || '';
+      if (String(em).startsWith('poll:')) loadPollVotes(cid);
+      else loadReactions(cid);
+    })
     .subscribe(status => {
       if (status === 'SUBSCRIBED') { if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer); homeMessageRetryTimer = null; }
       else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentUser && !homeMessageRetryTimer) {
@@ -3884,7 +3892,7 @@ async function openChat(fn) {
   }
 
   if (pollVoteSubscription) c.removeChannel(pollVoteSubscription);
-  pollVoteSubscription = c.channel(`pv_${currentUser}_${fn}`).on('postgres_changes',
+  pollVoteSubscription = c.channel(`pv_${currentUser}_${fn}_${Date.now()}`).on('postgres_changes',
     { event:'*', schema:'public', table:'message_reactions' },
     p => {
       const cid = p.new?.message_id || p.old?.message_id;
@@ -3965,6 +3973,10 @@ async function pollConversationMessages(friend, loadToken) {
       }
     });
     updateConnBanner(null);
+    if (Date.now() - lastReactionRefreshAt > 3000) {
+      lastReactionRefreshAt = Date.now();
+      refreshVisibleReactions();
+    }
   } catch (e) {
     if (document.visibilityState === 'visible') updateConnBanner('CHANNEL_ERROR');
     console.warn('Conversation sync fallback failed:', e);
@@ -4632,6 +4644,24 @@ async function reactToMessage(mid, emoji) {
     await c.from('message_reactions').insert([{ message_id: mid, username: currentUser, emoji }]);
   }
   loadReactions(mid);
+}
+async function refreshVisibleReactions() {
+  const c = getSupabase(); if (!c || !chatScreen?.classList.contains('active')) return;
+  const ids = [...chatBox.querySelectorAll('[data-message-id]')]
+    .map(el => el.dataset.messageId).filter(Boolean).slice(-60);
+  if (!ids.length) return;
+  const { data, error } = await c.from('message_reactions')
+    .select('message_id,emoji').in('message_id', ids).not('emoji', 'like', 'poll:%');
+  if (error || !data) return;
+  const byMessage = new Map(ids.map(id => [String(id), {}]));
+  data.forEach(r => {
+    const counts = byMessage.get(String(r.message_id));
+    if (counts) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+  });
+  byMessage.forEach((counts, id) => {
+    const b = document.getElementById(`reactions-${id}`);
+    if (b) b.innerHTML = Object.entries(counts).map(([e, co]) => `<span>${e} ${co > 1 ? co : ''}</span>`).join('');
+  });
 }
 async function loadReactions(mid) {
   const c = getSupabase(); if (!c) return;
