@@ -3497,7 +3497,7 @@ function subscribeHomeMessageFeed() {
       const row = p.new || {};
       const me = String(currentUser).toLowerCase();
       if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
-      if (chatScreen?.classList.contains('active')) return;
+      if (chatScreen?.classList.contains('active')) { handleIncomingMessage(row); return; }
       const friend = String(row.sender || '').toLowerCase() === me ? row.receiver : row.sender;
       if (getChatPreference(friend).archived) updateChatPreference(friend, { archived:false });
       scheduleRecentChatsRefresh();
@@ -3506,7 +3506,8 @@ function subscribeHomeMessageFeed() {
       const row = p.new || {};
       const me = String(currentUser).toLowerCase();
       if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
-      if (!chatScreen?.classList.contains('active')) scheduleRecentChatsRefresh();
+      if (chatScreen?.classList.contains('active')) handleUpdatedMessage(row);
+      else scheduleRecentChatsRefresh();
     })
     .subscribe(status => {
       if (status === 'SUBSCRIBED') { if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer); homeMessageRetryTimer = null; }
@@ -3821,6 +3822,33 @@ async function openChat(fn) {
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
   {
+    const { data: newest } = await c.from('private_messages').select('id').order('id', { ascending: false }).limit(1);
+    if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
+    lastMessageId = Number(newest?.[0]?.id) || 0;
+  }
+  if (messageSubscription) c.removeChannel(messageSubscription);
+  messageSubscription = c.channel(`chat_${currentUser}_${fn}_${Date.now()}`)
+    // Listen to the table and let the client-side conversation guard decide
+    // whether the event belongs to this open chat. This avoids Realtime filter
+    // misses caused by casing or special characters in usernames.
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'private_messages' }, p => handleIncomingMessage(p.new))
+    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => handleUpdatedMessage(p.new))
+    .subscribe(status => {
+      updateConnBanner(status);
+      if (status === 'SUBSCRIBED') pollConversationMessages(fn, loadToken);
+      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentChatFriend === fn && chatScreen.classList.contains('active')) {
+        setTimeout(() => {
+          if (currentChatFriend === fn && chatScreen.classList.contains('active')) pollConversationMessages(fn, loadToken);
+        }, 1200);
+      }
+    });
+
+  messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1000);
+  // Do not wait for Realtime's subscription callback. The REST fallback is
+  // the reliable path on mobile networks and must start immediately.
+  pollConversationMessages(fn, loadToken);
+
+  {
     const [sentRes, receivedRes] = await Promise.all([
       c.from('private_messages').select('*').eq('sender', currentUser).eq('receiver', fn).order('id', { ascending: false }).limit(PAGE_SIZE),
       c.from('private_messages').select('*').eq('sender', fn).eq('receiver', currentUser).order('id', { ascending: false }).limit(PAGE_SIZE)
@@ -3831,7 +3859,7 @@ async function openChat(fn) {
     if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
     const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
     latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
-    lastMessageId = visibleData.length ? Math.max(...visibleData.map(m => Number(m.id) || 0)) : 0;
+    lastMessageId = Math.max(lastMessageId, visibleData.length ? Math.max(...visibleData.map(m => Number(m.id) || 0)) : 0);
     if (!lastMessageId) {
       const { data: newest } = await c.from('private_messages').select('id').order('id', { ascending: false }).limit(1);
       lastMessageId = Number(newest?.[0]?.id) || 0;
@@ -3854,28 +3882,6 @@ async function openChat(fn) {
       chatBox.innerHTML = '';
     }
   }
-
-  if (messageSubscription) c.removeChannel(messageSubscription);
-  messageSubscription = c.channel(`chat_${currentUser}_${fn}_${Date.now()}`)
-    // Listen to the table and let the client-side conversation guard decide
-    // whether the event belongs to this open chat. This avoids Realtime filter
-    // misses caused by casing or special characters in usernames.
-    .on('postgres_changes', { event:'INSERT', schema:'public', table:'private_messages' }, p => handleIncomingMessage(p.new))
-    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => handleUpdatedMessage(p.new))
-    .subscribe(status => {
-      updateConnBanner(status);
-      if (status === 'SUBSCRIBED') pollConversationMessages(fn, loadToken);
-      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentChatFriend === fn && chatScreen.classList.contains('active')) {
-        setTimeout(() => {
-          if (currentChatFriend === fn && chatScreen.classList.contains('active')) pollConversationMessages(fn, loadToken);
-        }, 1200);
-      }
-    });
-
-  messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1000);
-  // Do not wait for Realtime's subscription callback. The REST fallback is
-  // the reliable path on mobile networks and must start immediately.
-  pollConversationMessages(fn, loadToken);
 
   if (pollVoteSubscription) c.removeChannel(pollVoteSubscription);
   pollVoteSubscription = c.channel(`pv_${currentUser}_${fn}`).on('postgres_changes',
@@ -3909,12 +3915,13 @@ function handleIncomingMessage(m) {
     if (chatBox.querySelector(`[data-message-id="${CSS.escape(String(m.id))}"]`)) return;
     const ph = chatBox.querySelector('.empty-chat-message');
     if (ph) ph.remove();
+    const wasNearBottom = isNearBottom();
     addMessageToScreen(m);
     if (!isMine) {
       upgradeReceipts('read');
       playReceiveSound();
     }
-    if (isNearBottom()) {
+    if (wasNearBottom) {
       scrollToBottom(true);
       setTimeout(() => scrollToBottom(false), 400);
     } else updateScrollFab();
@@ -3935,26 +3942,16 @@ async function pollConversationMessages(friend, loadToken) {
   if (!c) return;
   messagePollInFlight.add(friend);
   try {
-    const params = new URLSearchParams({
-      select: '*',
-      id: `gt.${lastMessageId}`,
-      or: `(${pairFilter(friend)})`,
-      order: 'id.asc',
-      limit: '100'
-    });
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    let data;
-    try {
-      const response = await fetch(`${SUPABASE_URL}/rest/v1/private_messages?${params.toString()}`, {
-        method: 'GET', cache: 'no-store', signal: controller.signal, headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`
-        }
-      });
-      if (!response.ok) throw new Error(`Message sync HTTP ${response.status}`);
-      data = await response.json();
-    } finally { clearTimeout(timer); }
+    const query = c.from('private_messages').select('*')
+      .gt('id', lastMessageId)
+      .or(pairFilter(friend))
+      .order('id', { ascending: true })
+      .limit(100);
+    const { data, error } = await Promise.race([
+      query,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Message sync timeout')), 8000))
+    ]);
+    if (error) throw error;
     if (loadToken !== messageLoadSequence || currentChatFriend !== friend || !chatScreen.classList.contains('active')) return;
     (data || []).forEach(message => {
       const createdAt = Date.parse(message.created_at || '');
@@ -4109,6 +4106,7 @@ function attachMediaLoadHooks(group) {
   });
 }
 function addMessageToScreen(msg) {
+  if (msg?.id != null && chatBox.querySelector(`[data-message-id="${CSS.escape(String(msg.id))}"]`)) return;
   const group = buildMessageGroup(msg);
   chatBox.appendChild(group);
   attachMediaLoadHooks(group);
