@@ -1708,6 +1708,7 @@ let currentAccountData = null;
 let currentAuthProof = ''; // short-lived proof issued only after the security-question challenge
 let sendInFlight = false;
 let structuredSendInFlight = false;
+let lastStructuredAttempt = null; // {key, clientMsgId, at} for safe retries
 const renderedMessageIds = new Set();
 function newClientMsgId() {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -4163,6 +4164,13 @@ function attachMediaLoadHooks(group) {
 }
 function addMessageToScreen(msg) {
   if (!msg || msg.id == null) return;
+  // If this row is the real copy of a message we marked failed (the insert
+  // succeeded but its response was lost), drop the failed bubble so the
+  // same message never shows twice side by side.
+  if (msg.client_msg_id) {
+    chatBox.querySelectorAll(`.failed-message[data-client-msg-id="${CSS.escape(String(msg.client_msg_id))}"]`)
+      .forEach(el => el.remove());
+  }
   const key = String(msg.id);
   if (renderedMessageIds.has(key)) return;
   if (chatBox.querySelector(`[data-message-id="${CSS.escape(key)}"]`)) {
@@ -4231,11 +4239,14 @@ function transformOutgoingText(value) {
   return text.replace(/[اأإآ]\s*س\s*ف\s*[هة]/g, 'هقهقهق لغيتهاا😝');
 }
 function showFailedOutgoingMessage(text, replyPayload = null, clientMsgId = newClientMsgId()) {
+  // One failed bubble per client_msg_id, and never next to the real row.
+  if (chatBox.querySelector(`.failed-message[data-client-msg-id="${CSS.escape(String(clientMsgId))}"]`)) return;
   const id = `failed-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
   const targetFriend = currentChatFriend;
   const group = document.createElement('div');
   group.className = 'msg-group me failed-message';
   group.dataset.failedId = id;
+  group.dataset.clientMsgId = clientMsgId;
   group.innerHTML = `<div class="bubble"><span>${escapeHtml(text)}</span><span class="msg-meta">${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span><div class="message-send-failed"><i class="fa-solid fa-circle-exclamation"></i><span>Failed to send</span><button type="button" class="message-retry-btn">Retry</button></div></div>`;
   group.querySelector('.message-retry-btn').onclick = async () => {
     const btn = group.querySelector('.message-retry-btn');
@@ -5053,9 +5064,20 @@ async function sendStructuredMessage(payload) {
   const targetFriend = currentChatFriend;
   structuredSendInFlight = true;
   try {
+    // Reuse the same client_msg_id when the identical payload is retried
+    // within 60s (e.g. the first insert succeeded but its response was
+    // lost), so the server returns the original row instead of a copy.
+    const content = JSON.stringify(payload);
+    const attemptKey = targetFriend.toLowerCase() + '|' + content;
+    const now = Date.now();
+    const clientMsgId = (lastStructuredAttempt
+      && lastStructuredAttempt.key === attemptKey
+      && now - lastStructuredAttempt.at < 60000)
+      ? lastStructuredAttempt.clientMsgId : newClientMsgId();
+    lastStructuredAttempt = { key: attemptKey, clientMsgId, at: now };
     const { data: rows, error } = await chatRpc('chat_msg_send', {
-      p_receiver: targetFriend, p_content: JSON.stringify(payload),
-      p_client_msg_id: newClientMsgId() });
+      p_receiver: targetFriend, p_content: content,
+      p_client_msg_id: clientMsgId });
     const data = rows && rows[0];
     if (error || !data) { toast(t('message.error.send') + (error?.message || ''), 'error'); return false; }
     playSendSound();

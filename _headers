@@ -1,0 +1,10 @@
+/
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+/index
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+/chat-app
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+/Secret-hub-Active_or_Decline
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+/*.html
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
