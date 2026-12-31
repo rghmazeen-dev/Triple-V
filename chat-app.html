@@ -629,11 +629,11 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .msg-group.swiping .swipe-reply-icon, .msg-group.swipe-ready .swipe-reply-icon { transform:translateY(-50%) scale(1); opacity:1; }
 .dbl-heart { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); font-size:3rem; pointer-events:none; z-index:5; animation:none; }
 .dbl-heart.pop { animation:dblHeartPop .9s ease forwards; }
- .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:auto; overflow:hidden; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent; }
- .tulip-welcome-card { position:relative; width:min(92vw,460px); height:min(92vh,640px); display:flex; align-items:center; justify-content:center; }
- .tulip-welcome-video { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
- .tulip-welcome-canvas { width:100%; height:100%; object-fit:contain; background:transparent; animation:tulipBouquetBreath 2.6s ease-in-out .8s infinite; }
- .tulip-welcome-caption { position:absolute; left:50%; bottom:5%; transform:translateX(-50%); width:min(88vw,420px); text-align:center; color:#fff; font-family:Georgia,'Times New Roman',serif; font-style:italic; font-size:clamp(1.6rem,7vw,2.3rem); line-height:1.3; text-shadow:0 2px 18px rgba(255,76,143,.85),0 1px 4px rgba(0,0,0,.65); opacity:0; animation:tulipCaptionIn 1.2s ease 1.1s both; }
+ .tulip-welcome-overlay { position:fixed; inset:0; z-index:420; display:flex; align-items:center; justify-content:center; pointer-events:auto; overflow:hidden; background:rgba(5,4,9,.72); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+ .tulip-welcome-card { position:relative; width:min(92vw,420px); aspect-ratio:9/16; max-height:92vh; display:flex; align-items:center; justify-content:center; border-radius:20px; overflow:hidden; background:#050409; box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 42px rgba(255,76,143,.35); }
+ .tulip-welcome-video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#050409; }
+ .tulip-welcome-close { position:absolute; top:12px; inset-inline-end:12px; z-index:3; width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.45); background:rgba(10,6,16,.55); color:#fff; font-size:1.25rem; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+ .tulip-welcome-caption { position:absolute; left:50%; top:4%; transform:translateX(-50%); width:min(88vw,420px); text-align:center; color:#fff; font-family:Georgia,'Times New Roman',serif; font-style:italic; font-size:clamp(1.6rem,7vw,2.3rem); line-height:1.3; text-shadow:0 2px 18px rgba(255,76,143,.85),0 1px 4px rgba(0,0,0,.65); opacity:0; animation:tulipCaptionIn 1.2s ease 1.1s both; pointer-events:none; }
  .tulip-welcome-caption small { display:block; margin-top:8px; font-family:inherit; font-style:normal; font-size:.85rem; letter-spacing:.06em; color:#ffd3e6; }
  .tulip-sparkle { position:absolute; color:#ffd3e6; text-shadow:0 0 12px rgba(255,128,183,.95); opacity:0; animation:tulipSparkle 2.8s ease-in-out var(--sparkle-delay) infinite; }
  @keyframes tulipCaptionIn { from { opacity:0; transform:translate(-50%,14px); } to { opacity:1; transform:translate(-50%,0); } }
@@ -3778,45 +3778,46 @@ function showTulipWelcome(username = currentUser) {
   if (old) old.remove();
   const overlay = document.createElement('div');
   overlay.className = 'tulip-welcome-overlay';
-  const sparkles = [[12,18],[84,14],[20,72],[88,66],[50,8],[70,84]].map(([x,y],i) => `<span class="tulip-sparkle" style="left:${x}%;top:${y}%;--sparkle-delay:${i * .45}s">✦</span>`).join('');
-  const petals = Array.from({ length: 10 }, (_, i) => `<span class="tulip-falling-petal" style="left:${6 + i * 9}%;--petal-delay:${i * .55}s;--petal-x:${(i % 2 ? 1 : -1) * (24 + i * 4)}px">❀</span>`).join('');
-  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" src="assets/tulip_bouquet.mp4" autoplay muted loop playsinline preload="auto"></video><canvas class="tulip-welcome-canvas" aria-hidden="true"></canvas>${sparkles}${petals}<div class="tulip-welcome-caption">For Nona<small>دوس مرتين ورا بعض عشان تقفل · Double-tap to close</small></div></div>`;
+  // Bouquet video rendered by the Python script (numpy + Pillow + ffmpeg),
+  // shipped base64-encoded because the GitHub connector only pushes text files.
+  overlay.innerHTML = `<div class="tulip-welcome-card"><video class="tulip-welcome-video" autoplay muted loop playsinline preload="auto" aria-label="Bouquet for Nona"></video><button type="button" class="tulip-welcome-close" aria-label="Close">\u00d7</button><div class="tulip-welcome-caption">For Nona<small>دوس مرتين ورا بعض عشان تقفل · Double-tap to close</small></div></div>`;
   document.body.appendChild(overlay);
   const video = overlay.querySelector('.tulip-welcome-video');
-  const canvas = overlay.querySelector('.tulip-welcome-canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  let rafId = 0;
-  const drawBouquet = () => {
-    if (!overlay.isConnected) return;
-    if (video.readyState >= 2 && video.videoWidth) {
-      const scale = Math.min(720 / video.videoWidth, 720 / video.videoHeight, 1);
-      const w = Math.max(2, Math.round(video.videoWidth * scale));
-      const h = Math.max(2, Math.round(video.videoHeight * scale));
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(video, 0, 0, w, h);
-      try {
-        const frame = ctx.getImageData(0, 0, w, h);
-        const px = frame.data;
-        for (let i = 0; i < px.length; i += 4) {
-          const lum = Math.max(px[i], px[i + 1], px[i + 2]);
-          px[i + 3] = lum <= 16 ? 0 : lum >= 72 ? 255 : Math.round(((lum - 16) / 56) * 255);
-        }
-        ctx.putImageData(frame, 0, 0);
-      } catch(e) {}
-    }
-    rafId = requestAnimationFrame(drawBouquet);
+  let objectUrl = '';
+  let closed = false;
+  const closeBouquet = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKeydown);
+    try { video.pause(); } catch(e) {}
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    overlay.remove();
   };
-  video.play?.().catch(() => {});
-  rafId = requestAnimationFrame(drawBouquet);
+  const onKeydown = (event) => { if (event.key === 'Escape') closeBouquet(); };
+  document.addEventListener('keydown', onKeydown);
+  overlay.querySelector('.tulip-welcome-close').addEventListener('click', (event) => {
+    event.stopPropagation();
+    closeBouquet();
+  });
   let lastTapAt = 0;
-  const closeBouquet = () => { cancelAnimationFrame(rafId); overlay.remove(); };
   overlay.addEventListener('click', () => {
     const now = Date.now();
     if (now - lastTapAt < 400) closeBouquet();
     lastTapAt = now;
   });
   overlay.addEventListener('dblclick', closeBouquet);
+  fetch('assets/bouquet_bloom.mp4.b64?v=1')
+    .then((res) => { if (!res.ok) throw new Error('bouquet video load failed'); return res.text(); })
+    .then((b64) => {
+      if (closed) return;
+      const binary = atob(b64.replace(/\s+/g, ''));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+      video.src = objectUrl;
+      return video.play();
+    })
+    .catch(() => { if (!closed) closeBouquet(); });
 }
 
 // ═══════ Open Chat ═══════
