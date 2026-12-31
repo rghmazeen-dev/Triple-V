@@ -12,7 +12,7 @@
 <html lang="en" dir="ltr" data-theme="crimson">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content">
 <meta name="virtual-keyboard" content="overlays-content">
 <title>Private Chat App</title>
 <meta name="mobile-web-app-capable" content="yes">
@@ -1706,6 +1706,41 @@ let hiddenChatPollTimer = null;
 let hiddenChatVisibilityChannel = null;
 let currentAccountData = null;
 let currentAuthProof = ''; // short-lived proof issued only after the security-question challenge
+let sendInFlight = false;
+let structuredSendInFlight = false;
+const renderedMessageIds = new Set();
+function newClientMsgId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+// All private-message data goes through SECURITY DEFINER RPCs that derive
+// the actor from the in-memory session proof. The client never sends its
+// username as identity and never touches the message tables directly.
+async function chatRpc(name, args = {}) {
+  const c = getSupabase();
+  if (!c || !currentAccountData?.id || !currentAuthProof) {
+    return { data: null, error: new Error('Not signed in') };
+  }
+  return c.rpc(name, { p_account_id: currentAccountData.id, p_proof: currentAuthProof, ...args });
+}
+function chatDisplayName(username, displayName) { return displayName || username || ''; }
+function setBubbleStyle(style) {
+  const allowed = ['tail', 'round', 'square', 'soft'];
+  const value = allowed.includes(style) ? style : 'round';
+  document.documentElement.dataset.bubble = value;
+  try { localStorage.setItem('private-chat-bubble', value); } catch (e) {}
+  document.querySelectorAll('[data-bubble-style]').forEach(el =>
+    el.classList.toggle('active', el.dataset.bubbleStyle === value));
+}
+function batchLoadExtras(messages) {
+  refreshVisibleReactions();
+  (messages || []).forEach(m => {
+    if (getMessagePayload(m).type === 'poll') loadPollVotes(m.id);
+  });
+}
 let avatarPickerActive = false;
 let avatarPickerWasHidden = false;
 let chatFilePickerActive = false;
@@ -2259,7 +2294,7 @@ function updateAuthUI() {
   const ai = document.getElementById('auth-icon');
   if (authStep === 'passcode') {
     backBtn.style.display = 'none';
-    wp.style.display = 'flex'; wu.style.display = 'none'; wpass.style.display = 'none';
+    wp.style.display = 'flex'; wu.style.display = 'none';
     sl.style.display = 'none'; ll.style.display = 'none';
     ai.className = 'fa-solid fa-lock';
     at.innerText = t('auth.title.passcode');
@@ -3113,9 +3148,22 @@ function initMotionSettings() {
   const lock = localStorage.getItem('private-chat-autolock'); const sel=document.getElementById('autolock-select'); if(sel && lock != null) sel.value=lock;
 }
 function getScheduled() { return localJson('private-chat-scheduled', []); }
-function renderScheduled() { const el=document.getElementById('scheduled-list'); if(!el) return; const rows=getScheduled().filter(x=>x.at>Date.now()); saveLocalJson('private-chat-scheduled',rows); el.innerHTML=rows.length ? rows.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--glass-border);">${escapeHtml(x.text.slice(0,60))}<br><small>${new Date(x.at).toLocaleString()} · ${escapeHtml(x.friend || 'no chat')} <button type="button" class="scheduled-cancel secondary-btn" data-scheduled-id="${escapeHtml(x.id)}" style="padding:3px 6px;float:right;">Cancel</button></small></div>`).join('') : 'No scheduled messages'; }
-function scheduleMessage() { const text=document.getElementById('scheduled-text-input')?.value.trim(); const at=new Date(document.getElementById('scheduled-time-input')?.value || '').getTime(); if(!text || !currentChatFriend || !Number.isFinite(at) || at<=Date.now()) { toast('Open a chat and choose a future time', 'error'); return; } const rows=getScheduled(); rows.push({id:crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),text,at,friend:currentChatFriend}); saveLocalJson('private-chat-scheduled',rows); renderScheduled(); document.getElementById('scheduled-text-input').value=''; toast('Message scheduled', 'success'); }
-async function processScheduled() { const rows=getScheduled(), due=rows.filter(x=>x.at<=Date.now()), pending=rows.filter(x=>x.at>Date.now()); if(!due.length) return; saveLocalJson('private-chat-scheduled',pending); const c=getSupabase(); if(c && currentUser) for(const x of due) { try { await c.from('private_messages').insert([{sender:currentUser,receiver:x.friend,content:x.text}]); } catch(e){} } if(currentChatFriend) renderScheduled(); }
+function renderScheduled() { const el=document.getElementById('scheduled-list'); if(!el) return; const rows=getScheduled().filter(x=>x.at>Date.now()); el.innerHTML=rows.length ? rows.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--glass-border);">${escapeHtml(x.text.slice(0,60))}<br><small>${new Date(x.at).toLocaleString()} · ${escapeHtml(x.friend || 'no chat')} <button type="button" class="scheduled-cancel secondary-btn" data-scheduled-id="${escapeHtml(x.id)}" style="padding:3px 6px;float:right;">Cancel</button></small></div>`).join('') : 'No scheduled messages'; }
+function scheduleMessage() { const text=document.getElementById('scheduled-text-input')?.value.trim(); const at=new Date(document.getElementById('scheduled-time-input')?.value || '').getTime(); if(!text || !currentChatFriend || !Number.isFinite(at) || at<=Date.now()) { toast('Open a chat and choose a future time', 'error'); return; } const rows=getScheduled(); rows.push({id:crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),clientMsgId:newClientMsgId(),text,at,friend:currentChatFriend}); saveLocalJson('private-chat-scheduled',rows); renderScheduled(); document.getElementById('scheduled-text-input').value=''; toast('Message scheduled', 'success'); }
+async function processScheduled() {
+  const rows = getScheduled(), now = Date.now();
+  const due = rows.filter(x => x.at <= now);
+  if (!due.length || !currentUser) return;
+  const remaining = rows.filter(x => x.at > now);
+  for (const x of due) {
+    if (!x.clientMsgId) x.clientMsgId = newClientMsgId();
+    const { error } = await chatRpc('chat_msg_send', {
+      p_receiver: x.friend, p_content: x.text, p_client_msg_id: x.clientMsgId });
+    if (error) remaining.push(x); // retry next tick; same client_msg_id, no duplicate row
+  }
+  saveLocalJson('private-chat-scheduled', remaining);
+  if (currentChatFriend) renderScheduled();
+}
 function initBadges() { const keys=localJson('private-chat-badges',{}); const badges=[['first','First message',getLoadedMessages().length>0],['theme','Theme explorer',!!localStorage.getItem('private-chat-theme')],['profile','Profile ready',!!localStorage.getItem('private-chat-profile-ready')],['backup','Backup keeper',!!localStorage.getItem('private-chat-last-backup')]]; const el=document.getElementById('badges-list'); if(el) el.innerHTML=badges.map(b=>`<span class="badge-chip" style="opacity:${b[2]?'1':'.45'}">${b[2]?'✓':'○'} ${b[1]}</span>`).join(''); }
 function initDeviceSummary() { const el=document.getElementById('device-session-summary'); if(el) el.textContent=`Current session: ${navigator.platform || 'Browser'} · last active ${new Date().toLocaleTimeString()}`; }
 function initAdvancedTools() {
@@ -3203,6 +3251,7 @@ function getSeen(f) {
 
 const PAGE_SIZE = 40;
 let oldestLoadedAt = null;
+let oldestLoadedId = null;
 let noMoreOlder = false;
 let loadingOlder = false;
 let pendingReply = null;
@@ -3535,39 +3584,15 @@ function scheduleRecentChatsRefresh(delay = 220) {
   }, delay);
 }
 function subscribeHomeMessageFeed() {
-  const c = getSupabase();
-  if (!c || !currentUser) return;
-  if (homeMessageSubscription) { try { c.removeChannel(homeMessageSubscription); } catch(e){} }
-  homeMessageSubscription = c.channel(`home_messages_${currentUser}`)
-    .on('postgres_changes', { event:'INSERT', schema:'public', table:'private_messages' }, p => {
-      const row = p.new || {};
-      const me = String(currentUser).toLowerCase();
-      if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
-      if (chatScreen?.classList.contains('active')) { handleIncomingMessage(row); return; }
-      const friend = String(row.sender || '').toLowerCase() === me ? row.receiver : row.sender;
-      if (getChatPreference(friend).archived) updateChatPreference(friend, { archived:false });
-      scheduleRecentChatsRefresh();
-    })
-    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => {
-      const row = p.new || {};
-      const me = String(currentUser).toLowerCase();
-      if (String(row.sender || '').toLowerCase() !== me && String(row.receiver || '').toLowerCase() !== me) return;
-      if (chatScreen?.classList.contains('active')) handleUpdatedMessage(row);
-      else scheduleRecentChatsRefresh();
-    })
-    .on('postgres_changes', { event:'*', schema:'public', table:'message_reactions' }, p => {
-      const cid = p.new?.message_id || p.old?.message_id;
-      if (!cid || !chatScreen?.classList.contains('active')) return;
-      const em = p.new?.emoji || p.old?.emoji || '';
-      if (String(em).startsWith('poll:')) loadPollVotes(cid);
-      else loadReactions(cid);
-    })
-    .subscribe(status => {
-      if (status === 'SUBSCRIBED') { if (homeMessageRetryTimer) clearTimeout(homeMessageRetryTimer); homeMessageRetryTimer = null; }
-      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentUser && !homeMessageRetryTimer) {
-        homeMessageRetryTimer = setTimeout(() => { homeMessageRetryTimer = null; subscribeHomeMessageFeed(); }, 2500);
-      }
-    });
+  // Intentionally empty: private tables are no longer in the Realtime
+  // publication (they leaked to any anon subscriber). Home refreshes via
+  // homeRecentPollTimer (8s); the open conversation polls every 1s. This
+  // also removes the second delivery path that raced the chat poll and
+  // could render the same message twice.
+  if (homeMessageSubscription) {
+    try { getSupabase()?.removeChannel(homeMessageSubscription); } catch (e) {}
+    homeMessageSubscription = null;
+  }
 }
 async function loadRecentChats() {
   if (!currentUser) return;
@@ -3587,11 +3612,8 @@ async function loadRecentChats() {
     });
     if (!approvedUsers || approvedUsers.length < directoryPageSize) break;
   }
-  const { data: msgs } = await c.from('private_messages').select('sender,receiver').or(`sender.eq.${currentUser},receiver.eq.${currentUser}`);
-  if (msgs) msgs.forEach(m => {
-    if (m.sender !== currentUser) friends.add(m.sender);
-    if (m.receiver !== currentUser) friends.add(m.receiver);
-  });
+  const { data: partners } = await chatRpc('chat_msg_partners');
+  (partners || []).forEach(r => { if (r.friend) friends.add(r.friend); });
   await refreshHiddenChatPartners();
   // A hidden conversation is still a real contact. Keep every hidden partner
   // in the list even if the directory/messages request is briefly stale.
@@ -3629,19 +3651,17 @@ async function loadRecentChats() {
   const last = {}, unread = {};
   await Promise.all(arr.map(async f => {
     try {
-      const { data: lm } = await c.from('private_messages').select('content,created_at,sender').or(pairFilter(f)).order('created_at', { ascending: false }).limit(1);
+      const { data: lmRows } = await chatRpc('chat_msg_last', { p_friend: f });
+      const lm = lmRows && lmRows[0] ? [lmRows[0]] : null;
       const hidden = isHiddenChatPartner(f);
       last[f] = hidden
         ? (lm && lm[0] && !isOldHiddenMessage(f, lm[0].created_at) ? lm[0] : null)
         : (lm && lm[0] ? lm[0] : null);
       const seen = getSeen(f);
-      if (hidden && hiddenCutoffFor(f)) {
-        const { count } = await c.from('private_messages').select('id', { count:'exact', head:true })
-          .eq('sender', f).eq('receiver', currentUser).gt('created_at', hiddenCutoffFor(f));
-        unread[f] = count || 0;
-      } else if (seen) {
-        const { count } = await c.from('private_messages').select('id', { count:'exact', head:true }).eq('sender', f).eq('receiver', currentUser).gt('created_at', seen);
-        unread[f] = count || 0;
+      const since = hidden && hiddenCutoffFor(f) ? hiddenCutoffFor(f) : seen;
+      if (since) {
+        const { data: count } = await chatRpc('chat_msg_unread_count', { p_friend: f, p_since: since });
+        unread[f] = Number(count) || 0;
       } else unread[f] = unreadCounts[f] || 0;
     } catch(e) { last[f] = null; unread[f] = unreadCounts[f] || 0; }
   }));
@@ -3699,12 +3719,12 @@ async function loadIncomingRequests() {
   const rb = document.getElementById('req-badge');
   const rl = document.getElementById('requests-list');
   if (!data || data.length === 0) {
-    rb.style.display = 'none';
-    rl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">${t('home.no_requests')}</div>`;
+    if (rb) rb.style.display = 'none';
+    if (rl) rl.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:20px;">${t('home.no_requests')}</div>`;
     return;
   }
-  rb.style.display = 'block';
-  rb.innerText = data.length;
+  if (rb) { rb.style.display = 'block'; rb.innerText = data.length; }
+  if (!rl) return;
   rl.innerHTML = '';
   data.forEach(r => {
     const i = document.createElement('div');
@@ -3852,11 +3872,13 @@ async function openChat(fn) {
   syncKeyboardPosition();
   updateComposerHeight();
   updateFsButtonVisibility();
-  chatBox.innerHTML = '';
+  chatBox.innerHTML = '<div class="empty-state"><p>Loading…</p></div>';
   oldestLoadedAt = null;
+  oldestLoadedId = null;
   noMoreOlder = false;
   loadingOlder = false;
   msgCache.clear();
+  renderedMessageIds.clear();
   pinnedMessageId = null;
   const pinBar = document.getElementById('pinned-bar');
   if (pinBar) pinBar.classList.remove('show');
@@ -3875,47 +3897,28 @@ async function openChat(fn) {
   // last messages. The user can focus the composer normally by tapping it.
   const c = getSupabase(); if (!c) return;
   {
-    const { data: newest } = await c.from('private_messages').select('id').order('id', { ascending: false }).limit(1);
+    const { data: latestId } = await chatRpc('chat_msg_latest_id');
     if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
-    lastMessageId = Number(newest?.[0]?.id) || 0;
+    lastMessageId = Number(latestId) || 0;
   }
-  if (messageSubscription) c.removeChannel(messageSubscription);
-  messageSubscription = c.channel(`chat_${currentUser}_${fn}_${Date.now()}`)
-    // Listen to the table and let the client-side conversation guard decide
-    // whether the event belongs to this open chat. This avoids Realtime filter
-    // misses caused by casing or special characters in usernames.
-    .on('postgres_changes', { event:'INSERT', schema:'public', table:'private_messages' }, p => handleIncomingMessage(p.new))
-    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'private_messages' }, p => handleUpdatedMessage(p.new))
-    .subscribe(status => {
-      updateConnBanner(status);
-      if (status === 'SUBSCRIBED') pollConversationMessages(fn, loadToken);
-      else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status) && currentChatFriend === fn && chatScreen.classList.contains('active')) {
-        setTimeout(() => {
-          if (currentChatFriend === fn && chatScreen.classList.contains('active')) pollConversationMessages(fn, loadToken);
-        }, 1200);
-      }
-    });
-
+  // No postgres_changes subscription: the tables left the Realtime
+  // publication. The 1s poll below is the single delivery path, which also
+  // removes the subscription/poll race that duplicated messages.
+  if (messageSubscription) { c.removeChannel(messageSubscription); messageSubscription = null; }
+  if (pollVoteSubscription) { c.removeChannel(pollVoteSubscription); pollVoteSubscription = null; }
+  if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
   messagePollTimer = setInterval(() => pollConversationMessages(fn, loadToken), 1000);
-  // Do not wait for Realtime's subscription callback. The REST fallback is
-  // the reliable path on mobile networks and must start immediately.
   pollConversationMessages(fn, loadToken);
 
   {
-    const [sentRes, receivedRes] = await Promise.all([
-      c.from('private_messages').select('*').eq('sender', currentUser).eq('receiver', fn).order('id', { ascending: false }).limit(PAGE_SIZE),
-      c.from('private_messages').select('*').eq('sender', fn).eq('receiver', currentUser).order('id', { ascending: false }).limit(PAGE_SIZE)
-    ]);
-    const error = sentRes.error || receivedRes.error;
-    const data = [...(sentRes.data || []), ...(receivedRes.data || [])]
-      .sort((a, b) => Number(b.id) - Number(a.id)).slice(0, PAGE_SIZE);
+    const { data, error } = await chatRpc('chat_msg_history', { p_friend: fn, p_limit: PAGE_SIZE });
     if (loadToken !== messageLoadSequence || currentChatFriend !== fn) return;
     const visibleData = messagesHidden ? (data || []).filter(message => !isOldHiddenMessage(fn, message.created_at)) : (data || []);
     latestMessageAt = visibleData.length ? visibleData[0].created_at : (hiddenCutoff || new Date(Date.now() - 10000).toISOString());
     lastMessageId = Math.max(lastMessageId, visibleData.length ? Math.max(...visibleData.map(m => Number(m.id) || 0)) : 0);
     if (!lastMessageId) {
-      const { data: newest } = await c.from('private_messages').select('id').order('id', { ascending: false }).limit(1);
-      lastMessageId = Number(newest?.[0]?.id) || 0;
+      const { data: latestId } = await chatRpc('chat_msg_latest_id');
+      lastMessageId = Math.max(lastMessageId, Number(latestId) || 0);
     }
     if (error) {
       console.error(error);
@@ -3923,6 +3926,8 @@ async function openChat(fn) {
     } else if (visibleData.length > 0) {
       const arr = visibleData.slice().reverse();
       oldestLoadedAt = arr[0].created_at;
+      oldestLoadedId = arr[0].id;
+      chatBox.querySelector('.empty-state')?.remove();
       noMoreOlder = visibleData.length < PAGE_SIZE;
       arr.forEach(addMessageToScreen);
       batchLoadExtras(arr);
@@ -3932,20 +3937,9 @@ async function openChat(fn) {
       setTimeout(settleAndScroll, 350);
       setTimeout(settleAndScroll, 800);
     } else {
-      chatBox.innerHTML = '';
+      chatBox.innerHTML = `<div class="empty-state empty-chat-message"><i class="fa-regular fa-comments"></i><p>${escapeHtml(t('chat.empty'))} ${escapeHtml(fn)}</p></div>`;
     }
   }
-
-  if (pollVoteSubscription) c.removeChannel(pollVoteSubscription);
-  pollVoteSubscription = c.channel(`pv_${currentUser}_${fn}_${Date.now()}`).on('postgres_changes',
-    { event:'*', schema:'public', table:'message_reactions' },
-    p => {
-      const cid = p.new?.message_id || p.old?.message_id;
-      if (!cid) return;
-      const em = p.new?.emoji || p.old?.emoji || '';
-      if (String(em).startsWith('poll:')) loadPollVotes(cid);
-      else loadReactions(cid);
-    }).subscribe();
 }
 
 function handleIncomingMessage(m) {
@@ -3995,11 +3989,8 @@ async function pollConversationMessages(friend, loadToken) {
   if (!c) return;
   messagePollInFlight.add(friend);
   try {
-    const query = c.from('private_messages').select('*')
-      .gt('id', lastMessageId)
-      .or(pairFilter(friend))
-      .order('id', { ascending: true })
-      .limit(100);
+    const query = chatRpc('chat_msg_poll', {
+      p_friend: friend, p_after_id: lastMessageId, p_limit: 100 });
     const { data, error } = await Promise.race([
       query,
       new Promise((_, reject) => setTimeout(() => reject(new Error('Message sync timeout')), 8000))
@@ -4040,30 +4031,38 @@ function prependLoadMoreChip() {
   chatBox.insertBefore(d, chatBox.firstChild);
 }
 async function loadOlderMessages() {
-  if (loadingOlder || noMoreOlder || !currentChatFriend || !oldestLoadedAt) return;
+  if (loadingOlder || noMoreOlder || !currentChatFriend || !oldestLoadedId) return;
   loadingOlder = true;
   const c = getSupabase();
   if (!c) { loadingOlder = false; return; }
   const chip = document.getElementById('load-more-chip');
   if (chip) chip.innerText = '...';
   try {
-    let olderQuery = c.from('private_messages').select('*').or(pairFilter(currentChatFriend)).lt('created_at', oldestLoadedAt);
-    const cutoff = hiddenCutoffFor(currentChatFriend);
-    if (cutoff) olderQuery = olderQuery.gt('created_at', cutoff);
-    const { data, error } = await olderQuery.order('created_at', { ascending: false }).limit(PAGE_SIZE);
+    const { data, error } = await chatRpc('chat_msg_older', {
+      p_friend: currentChatFriend, p_before_id: oldestLoadedId,
+      p_cutoff: hiddenCutoffFor(currentChatFriend) || null, p_limit: PAGE_SIZE });
     if (error) throw error;
     if (!data || data.length < PAGE_SIZE) noMoreOlder = true;
     if (data && data.length) {
-      const arr = data.filter(m => !isOldHiddenMessage(currentChatFriend, m.created_at)).slice().reverse();
-      oldestLoadedAt = arr[0].created_at;
-      const prevHeight = chatBox.scrollHeight;
-      const prevTop = chatBox.scrollTop;
-      const frag = document.createDocumentFragment();
-      arr.forEach(m => frag.appendChild(buildMessageGroup(m)));
-      const chipEl = document.getElementById('load-more-chip');
-      chatBox.insertBefore(frag, chipEl || chatBox.firstChild);
-      batchLoadExtras(arr);
-      chatBox.scrollTop = chatBox.scrollHeight - prevHeight + prevTop;
+      // Advance the cursor past every returned row, even filtered ones,
+      // so hidden/duplicate rows are never re-fetched.
+      oldestLoadedId = data[data.length - 1].id;
+      oldestLoadedAt = data[data.length - 1].created_at;
+      const fresh = data.filter(m =>
+        !renderedMessageIds.has(String(m.id)) &&
+        !chatBox.querySelector(`[data-message-id="${CSS.escape(String(m.id))}"]`) &&
+        !isOldHiddenMessage(currentChatFriend, m.created_at));
+      if (fresh.length) {
+        const arr = fresh.slice().reverse();
+        const prevHeight = chatBox.scrollHeight;
+        const prevTop = chatBox.scrollTop;
+        const frag = document.createDocumentFragment();
+        arr.forEach(m => { renderedMessageIds.add(String(m.id)); frag.appendChild(buildMessageGroup(m)); });
+        const chipEl = document.getElementById('load-more-chip');
+        if (chipEl) chipEl.after(frag); else chatBox.insertBefore(frag, chatBox.firstChild);
+        batchLoadExtras(arr);
+        chatBox.scrollTop = chatBox.scrollHeight - prevHeight + prevTop;
+      }
     }
     const chipEl2 = document.getElementById('load-more-chip');
     if (noMoreOlder) { if (chipEl2) chipEl2.remove(); }
@@ -4163,9 +4162,20 @@ function attachMediaLoadHooks(group) {
   });
 }
 function addMessageToScreen(msg) {
-  if (msg?.id != null && chatBox.querySelector(`[data-message-id="${CSS.escape(String(msg.id))}"]`)) return;
+  if (!msg || msg.id == null) return;
+  const key = String(msg.id);
+  if (renderedMessageIds.has(key)) return;
+  if (chatBox.querySelector(`[data-message-id="${CSS.escape(key)}"]`)) {
+    renderedMessageIds.add(key); return;
+  }
+  renderedMessageIds.add(key);
+  chatBox.querySelector('.empty-state')?.remove();
   const group = buildMessageGroup(msg);
-  chatBox.appendChild(group);
+  // Insert in id order: a poll delivery can beat the history fetch, and
+  // appending it first would leave the conversation out of order.
+  const later = [...chatBox.querySelectorAll('.msg-group[data-message-id]')]
+    .find(el => Number(el.dataset.messageId) > Number(msg.id));
+  if (later) chatBox.insertBefore(group, later); else chatBox.appendChild(group);
   attachMediaLoadHooks(group);
   settleAndScroll();
   loadReactions(msg.id);
@@ -4220,7 +4230,7 @@ function transformOutgoingText(value) {
   // Match both connected and spaced Arabic spellings: اسفه، اسفة، ا س ف ه، ا س ف ة.
   return text.replace(/[اأإآ]\s*س\s*ف\s*[هة]/g, 'هقهقهق لغيتهاا😝');
 }
-function showFailedOutgoingMessage(text, replyPayload = null) {
+function showFailedOutgoingMessage(text, replyPayload = null, clientMsgId = newClientMsgId()) {
   const id = `failed-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
   const targetFriend = currentChatFriend;
   const group = document.createElement('div');
@@ -4230,10 +4240,13 @@ function showFailedOutgoingMessage(text, replyPayload = null) {
   group.querySelector('.message-retry-btn').onclick = async () => {
     const btn = group.querySelector('.message-retry-btn');
     btn.disabled = true; btn.textContent = '...';
-    const c = getSupabase();
     const payload = replyPayload ? { type:'text', text, reply:replyPayload } : text;
-    const { data, error } = c ? await c.from('private_messages').insert([{ sender:currentUser, receiver:targetFriend, content:typeof payload === 'string' ? payload : JSON.stringify(payload) }]).select().maybeSingle() : { data:null, error:new Error('Offline') };
-    if (error) { btn.disabled = false; btn.textContent = 'Retry'; toast('Still offline. Try again.', 'error'); return; }
+    const { data: rows, error } = await chatRpc('chat_msg_send', {
+      p_receiver: targetFriend,
+      p_content: typeof payload === 'string' ? payload : JSON.stringify(payload),
+      p_client_msg_id: clientMsgId });
+    const data = rows && rows[0];
+    if (error || !data) { btn.disabled = false; btn.textContent = 'Retry'; toast('Still offline. Try again.', 'error'); return; }
     group.remove();
     if (data) addMessageToScreen(data);
     forceScrollBottom();
@@ -4242,53 +4255,65 @@ function showFailedOutgoingMessage(text, replyPayload = null) {
   forceScrollBottom();
 }
 async function sendMessage() {
+  if (sendInFlight) return;
   const text = transformOutgoingText(msgInput.value.trim());
   if (!text || !currentChatFriend) return;
+  const targetFriend = currentChatFriend;
   const composerWasFocused = document.activeElement === msgInput;
-  const c = getSupabase(); if (!c) return;
-  if (editingMessageId) {
-    const payload = { type:'text', text, editedAt: new Date().toISOString() };
-    const { error } = await c.from('private_messages').update({ content: JSON.stringify(payload) }).eq('id', editingMessageId).eq('sender', currentUser);
-    if (error) { toast('Error: ' + error.message, 'error'); return; }
-    msgInput.value = '';
-    const mid = editingMessageId;
-    editingMessageId = null;
-    const cached = msgCache.get(String(mid));
-    if (cached) {
-      cached.content = JSON.stringify(payload);
-      const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
-      if (g) try { g.replaceWith(buildMessageGroup(cached)); } catch(e){}
+  sendInFlight = true;
+  const sendBtn = document.getElementById('send-btn');
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.setAttribute('aria-busy', 'true'); }
+  try {
+    if (editingMessageId) {
+      const payload = { type:'text', text, editedAt: new Date().toISOString() };
+      const { data: ok, error } = await chatRpc('chat_msg_edit', {
+        p_message_id: editingMessageId, p_content: JSON.stringify(payload) });
+      if (error || ok !== true) { toast('Error: ' + (error?.message || 'edit failed'), 'error'); return; }
+      msgInput.value = '';
+      const mid = editingMessageId;
+      editingMessageId = null;
+      const cached = msgCache.get(String(mid));
+      if (cached) {
+        cached.content = JSON.stringify(payload);
+        const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
+        if (g) try { g.replaceWith(buildMessageGroup(cached)); } catch(e){}
+      }
+      clearDraft(targetFriend);
+      toast(t('msg.edited_ok'), 'success');
+      return;
     }
+    const replySnapshot = pendingReply
+      ? { id: pendingReply.id, name: pendingReply.name, snippet: pendingReply.snippet } : null;
+    const payload = replySnapshot ? { type:'text', text, reply: replySnapshot } : text;
+    const content = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    const clientMsgId = newClientMsgId();
+    // Clear immediately so a second tap cannot re-read and re-send the text.
+    msgInput.value = '';
+    clearReply();
+    clearDraft(targetFriend);
+    const { data: rows, error } = await chatRpc('chat_msg_send', {
+      p_receiver: targetFriend, p_content: content, p_client_msg_id: clientMsgId });
+    const data = rows && rows[0];
+    if (error || !data) {
+      if (currentChatFriend === targetFriend) showFailedOutgoingMessage(text, replySnapshot, clientMsgId);
+      toast('Message was not sent. You can retry it.', 'error');
+      return;
+    }
+    playSendSound();
+    if (Number(data.id) > lastMessageId) lastMessageId = Number(data.id);
+    if (currentChatFriend === targetFriend && chatScreen.classList.contains('active')) {
+      addMessageToScreen(data);
+      forceScrollBottom();
+    }
+  } finally {
+    sendInFlight = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.removeAttribute('aria-busy'); }
     toggleSendBtn();
-    clearDraft(currentChatFriend);
-    toast(t('msg.edited_ok'), 'success');
-    return;
-  }
-  const payload = pendingReply
-    ? { type:'text', text, reply: { id: pendingReply.id, name: pendingReply.name, snippet: pendingReply.snippet } }
-    : text;
-  const content = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  const { data, error } = await c.from('private_messages').insert([{ sender: currentUser, receiver: currentChatFriend, content }]).select().maybeSingle();
-  if (error) {
-    showFailedOutgoingMessage(text, pendingReply ? { id: pendingReply.id, name: pendingReply.name, snippet: pendingReply.snippet } : null);
-    toast('Message was not sent. You can retry it.', 'error');
-    return;
-  }
-  msgInput.value = '';
-  toggleSendBtn();
-  clearReply();
-  clearDraft(currentChatFriend);
-  playSendSound();
-  if (data && !chatBox.querySelector(`[data-message-id="${CSS.escape(String(data.id))}"]`)) {
-    const ph = chatBox.querySelector('.empty-chat-message');
-    if (ph) ph.remove();
-    addMessageToScreen(data);
-  }
-  forceScrollBottom();
-  if (composerWasFocused && document.activeElement !== msgInput) {
-    requestAnimationFrame(() => {
-      try { msgInput.focus({ preventScroll: true }); } catch(e) { try { msgInput.focus(); } catch(_) {} }
-    });
+    if (composerWasFocused && document.activeElement !== msgInput) {
+      requestAnimationFrame(() => {
+        try { msgInput.focus({ preventScroll: true }); } catch(e) { try { msgInput.focus(); } catch(_) {} }
+      });
+    }
   }
 }
 
@@ -4680,23 +4705,17 @@ function closeMsgActions() {
 
 // ═══════ Reactions ═══════
 async function reactToMessage(mid, emoji) {
-  const c = getSupabase(); if (!c) return;
-  const { data: ex } = await c.from('message_reactions').select('id,emoji').eq('message_id', mid).eq('username', currentUser).not('emoji', 'like', 'poll:%').maybeSingle();
-  if (ex) {
-    if (ex.emoji === emoji) await c.from('message_reactions').delete().eq('id', ex.id);
-    else await c.from('message_reactions').update({ emoji }).eq('id', ex.id);
-  } else {
-    await c.from('message_reactions').insert([{ message_id: mid, username: currentUser, emoji }]);
-  }
-  loadReactions(mid);
+  const { error } = await chatRpc('chat_reaction_toggle', { p_message_id: mid, p_emoji: emoji });
+  if (!error) loadReactions(mid);
 }
 async function refreshVisibleReactions() {
   const c = getSupabase(); if (!c || !chatScreen?.classList.contains('active')) return;
   const ids = [...chatBox.querySelectorAll('[data-message-id]')]
     .map(el => el.dataset.messageId).filter(Boolean).slice(-60);
   if (!ids.length) return;
-  const { data, error } = await c.from('message_reactions')
-    .select('message_id,emoji').in('message_id', ids).not('emoji', 'like', 'poll:%');
+  const numericIds = ids.map(Number).filter(Number.isFinite);
+  if (!numericIds.length) return;
+  const { data, error } = await chatRpc('chat_reactions_list', { p_message_ids: numericIds });
   if (error || !data) return;
   const byMessage = new Map(ids.map(id => [String(id), {}]));
   data.forEach(r => {
@@ -4705,17 +4724,17 @@ async function refreshVisibleReactions() {
   });
   byMessage.forEach((counts, id) => {
     const b = document.getElementById(`reactions-${id}`);
-    if (b) b.innerHTML = Object.entries(counts).map(([e, co]) => `<span>${e} ${co > 1 ? co : ''}</span>`).join('');
+    if (b) b.innerHTML = Object.entries(counts).map(([e, co]) => `<span>${escapeHtml(e)} ${co > 1 ? co : ''}</span>`).join('');
   });
 }
 async function loadReactions(mid) {
   const c = getSupabase(); if (!c) return;
-  const { data } = await c.from('message_reactions').select('emoji').eq('message_id', mid).not('emoji', 'like', 'poll:%');
+  const { data } = await chatRpc('chat_reactions_list', { p_message_ids: [Number(mid)] });
   const b = document.getElementById(`reactions-${mid}`);
   if (!b) return;
   const counts = {};
   (data || []).forEach(r => { counts[r.emoji] = (counts[r.emoji] || 0) + 1; });
-  b.innerHTML = Object.entries(counts).map(([e, co]) => `<span>${e} ${co > 1 ? co : ''}</span>`).join('');
+  b.innerHTML = Object.entries(counts).map(([e, co]) => `<span>${escapeHtml(e)} ${co > 1 ? co : ''}</span>`).join('');
 }
 function triggerReactionBurst(emoji = '❤️') {
   const layer = document.createElement('div');
@@ -4843,18 +4862,14 @@ async function recordPinHistory(action, row) {
   await c.from('chat_pin_history').insert([{ actor:currentUser, user_a:row.user_a, user_b:row.user_b, message_id:String(row.message_id), snippet:row.snippet || '', action }]);
 }
 async function pinMessage(mid) {
-  const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
-  try {
-    const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
-    for (const oldPin of (oldPins || [])) await recordPinHistory('unpinned', oldPin);
-    await c.from('chat_pins').delete().eq('user_a', currentUser).eq('user_b', currentChatFriend);
-    await c.from('chat_pins').delete().eq('user_a', currentChatFriend).eq('user_b', currentUser);
-  } catch(e){}
+  if (!currentUser || !currentChatFriend) return;
   const msg = msgCache.get(String(mid));
   const snippet = msg ? buildSnippet(msg, 80) : '';
-  const { error } = await c.from('chat_pins').insert([{ user_a: currentUser, user_b: currentChatFriend, message_id: mid, snippet }]);
+  const { data: oldPins, error } = await chatRpc('chat_pin_set', {
+    p_friend: currentChatFriend, p_message_id: mid, p_snippet: snippet });
   if (error) { toast('Pin failed', 'error'); return; }
-  await recordPinHistory('pinned', { user_a:currentUser, user_b:currentChatFriend, message_id:mid, snippet });
+  for (const oldPin of (oldPins || [])) await recordPinHistory('unpinned', oldPin);
+  await recordPinHistory('pinned', { user_a: currentUser, user_b: currentChatFriend, message_id: mid, snippet });
   pinnedMessageId = mid;
   chatBox.querySelectorAll('.msg-group.pinned').forEach(g => g.classList.remove('pinned'));
   const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
@@ -4863,13 +4878,10 @@ async function pinMessage(mid) {
   toast(t('msg.pinned_ok'), 'success');
 }
 async function unpinMessage() {
-  const c = getSupabase(); if (!c || !currentUser || !currentChatFriend) return;
-  try {
-    const { data:oldPins } = await c.from('chat_pins').select('user_a,user_b,message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${currentChatFriend}),and(user_a.eq.${currentChatFriend},user_b.eq.${currentUser})`).limit(10);
-    for (const oldPin of (oldPins || [])) await recordPinHistory('unpinned', oldPin);
-    await c.from('chat_pins').delete().eq('user_a', currentUser).eq('user_b', currentChatFriend);
-    await c.from('chat_pins').delete().eq('user_a', currentChatFriend).eq('user_b', currentUser);
-  } catch(e){}
+  if (!currentUser || !currentChatFriend) return;
+  const { data: oldPins, error } = await chatRpc('chat_pin_clear', { p_friend: currentChatFriend });
+  if (error) { toast('Unpin failed', 'error'); return; }
+  for (const oldPin of (oldPins || [])) await recordPinHistory('unpinned', oldPin);
   pinnedMessageId = null;
   chatBox.querySelectorAll('.msg-group.pinned').forEach(g => g.classList.remove('pinned'));
   const bar = document.getElementById('pinned-bar');
@@ -4879,10 +4891,11 @@ async function unpinMessage() {
 async function loadPinnedMessage(friend) {
   const c = getSupabase(); if (!c || !currentUser || !friend) return;
   try {
-    const { data } = await c.from('chat_pins').select('message_id,snippet').or(`and(user_a.eq.${currentUser},user_b.eq.${friend}),and(user_a.eq.${friend},user_b.eq.${currentUser})`).maybeSingle();
-    if (data && data.message_id) {
-      pinnedMessageId = data.message_id;
-      showPinnedBar(data.message_id, data.snippet || '');
+    const { data } = await chatRpc('chat_pin_get', { p_friend: friend });
+    const row = data && data[0];
+    if (row && row.message_id) {
+      pinnedMessageId = row.message_id;
+      showPinnedBar(row.message_id, row.snippet || '');
     }
   } catch(e){}
 }
@@ -4933,14 +4946,9 @@ async function deleteMessage(mid) {
   const c = getSupabase(); if (!c) return;
   const tomb = JSON.stringify({ type:'deleted' });
   const cached = msgCache.get(String(mid));
-  const { error } = await c.from('private_messages').update({ content: tomb }).eq('id', mid).eq('sender', currentUser);
-  if (error) {
-    const { error: derr } = await c.from('private_messages').delete().eq('id', mid).eq('sender', currentUser);
-    if (derr) { toast(t('message.delete_error') + derr.message, 'error'); return; }
-    const g0 = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
-    if (g0) g0.remove();
-    toast(t('msg.deleted_ok'), 'success');
-    return;
+  const { data: ok, error } = await chatRpc('chat_msg_delete', { p_message_id: mid });
+  if (error || ok !== true) {
+    toast(t('message.delete_error') + (error?.message || ''), 'error'); return;
   }
   const base = cached || { id: mid, sender: currentUser, receiver: currentChatFriend, created_at: new Date().toISOString() };
   const updated = { ...base, content: tomb };
@@ -4963,36 +4971,19 @@ function handleUpdatedMessage(m) {
 
 // ═══════ Polls ═══════
 async function voteOnPoll(mid, oi) {
-  const c = getSupabase(); if (!c || !currentUser) return;
-  const mr = await c.from('private_messages').select('content').eq('id', mid).maybeSingle();
-  if (mr.error) { toast('Error', 'error'); return; }
-  const p = mr.data ? getMessagePayload(mr.data) : null;
-  if (!p || p.type !== 'poll') return;
-  const ex = await c.from('message_reactions').select('id,emoji').eq('message_id', mid).eq('username', currentUser).like('emoji', 'poll:%');
-  if (ex.error) { toast('Error', 'error'); return; }
-  const rows = ex.data || [];
-  let res;
-  if (p.multiple) {
-    const same = rows.find(r => r.emoji === `poll:${oi}`);
-    if (same) res = await c.from('message_reactions').delete().eq('id', same.id);
-    else res = await c.from('message_reactions').insert([{ message_id: mid, username: currentUser, emoji: `poll:${oi}` }]);
-  } else {
-    const same = rows.find(r => r.emoji === `poll:${oi}`);
-    if (same) res = await c.from('message_reactions').delete().eq('id', same.id);
-    else if (rows.length) res = await c.from('message_reactions').update({ emoji: `poll:${oi}` }).eq('id', rows[0].id);
-    else res = await c.from('message_reactions').insert([{ message_id: mid, username: currentUser, emoji: `poll:${oi}` }]);
-  }
-  if (res?.error) { toast('Error', 'error'); return; }
+  if (!currentUser) return;
+  const { error } = await chatRpc('chat_poll_vote', { p_message_id: mid, p_option_index: oi });
+  if (error) { toast('Error', 'error'); return; }
   await loadPollVotes(mid);
 }
 async function loadPollVotes(mid) {
-  const c = getSupabase();
   const g = document.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
-  if (!c || !g) return;
-  const mr = await c.from('private_messages').select('content').eq('id', mid).maybeSingle();
-  const pp = mr.data ? getMessagePayload(mr.data) : null;
+  if (!g) return;
+  const mr = await chatRpc('chat_msg_get', { p_message_id: mid });
+  const msgRow = mr.data && mr.data[0];
+  const pp = msgRow ? getMessagePayload(msgRow) : null;
   if (!pp || pp.type !== 'poll') return;
-  const { data } = await c.from('message_reactions').select('username,emoji').eq('message_id', mid).like('emoji', 'poll:%');
+  const { data } = await chatRpc('chat_poll_votes', { p_message_id: mid });
   const counts = {};
   let mine = new Set();
   (data || []).forEach(v => {
@@ -5058,14 +5049,23 @@ async function createPoll() {
 
 // ═══════ Send Structured ═══════
 async function sendStructuredMessage(payload) {
-  if (!currentChatFriend) return false;
-  const c = getSupabase(); if (!c) return false;
-  const { data, error } = await c.from('private_messages').insert([{ sender: currentUser, receiver: currentChatFriend, content: JSON.stringify(payload) }]).select().maybeSingle();
-  if (error) { toast(t('message.error.send') + error.message, 'error'); return false; }
-  playSendSound();
-  if (data && chatScreen.classList.contains('active') && !chatBox.querySelector(`[data-message-id="${CSS.escape(String(data.id))}"]`)) addMessageToScreen(data);
-  forceScrollBottom();
-  return true;
+  if (!currentChatFriend || structuredSendInFlight) return false;
+  const targetFriend = currentChatFriend;
+  structuredSendInFlight = true;
+  try {
+    const { data: rows, error } = await chatRpc('chat_msg_send', {
+      p_receiver: targetFriend, p_content: JSON.stringify(payload),
+      p_client_msg_id: newClientMsgId() });
+    const data = rows && rows[0];
+    if (error || !data) { toast(t('message.error.send') + (error?.message || ''), 'error'); return false; }
+    playSendSound();
+    if (Number(data.id) > lastMessageId) lastMessageId = Number(data.id);
+    if (currentChatFriend === targetFriend && chatScreen.classList.contains('active')) addMessageToScreen(data);
+    forceScrollBottom();
+    return true;
+  } finally {
+    structuredSendInFlight = false;
+  }
 }
 
 // ═══════ Location ═══════
@@ -5237,16 +5237,14 @@ async function openStats() {
   try {
     // Do not use a normal select here: Supabase caps an uncounted response at
     // 1,000 rows, which made the profile counter display exactly 1,000.
-    const pair = pairFilter(currentChatFriend);
-    const [{ count: total }, { count: sent }, { data: firstRows }] = await Promise.all([
-      c.from('private_messages').select('id', { count:'exact', head:true }).or(pair),
-      c.from('private_messages').select('id', { count:'exact', head:true }).or(`and(sender.eq.${currentUser},receiver.eq.${currentChatFriend})`),
-      c.from('private_messages').select('created_at').or(pair).order('created_at', { ascending:true }).limit(1)
-    ]);
-    const totalCount = Number(total || 0);
-    const sentCount = Number(sent || 0);
+    const { data: statsRows, error: statsError } = await chatRpc('chat_msg_conversation_stats',
+      { p_friend: currentChatFriend });
+    if (statsError) throw statsError;
+    const stats = (statsRows && statsRows[0]) || {};
+    const totalCount = Number(stats.total || 0);
+    const sentCount = Number(stats.sent || 0);
     const received = Math.max(0, totalCount - sentCount);
-    const firstDate = firstRows?.[0]?.created_at ? new Date(firstRows[0].created_at) : null;
+    const firstDate = stats.first_at ? new Date(stats.first_at) : null;
     const sinceStr = firstDate ? firstDate.toLocaleDateString([], { day:'numeric', month:'short', year:'numeric' }) : '—';
     body.innerHTML = `
       <div class="stat-row"><span class="stat-label"><i class="fa-solid fa-comment"></i> ${t('stats.total')}</span><span class="stat-value big">${totalCount.toLocaleString()}</span></div>
@@ -5472,23 +5470,8 @@ function clearWhiteboard() {
 // ============================================================
 
 // ═══════ Input Events ═══════
-function isEditableTarget(target) {
-  return !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
-}
-// Discourage copying from the protected UI while keeping all form fields usable.
-['copy', 'cut', 'dragstart', 'selectstart'].forEach(eventName => {
-  document.addEventListener(eventName, e => {
-    if (!isEditableTarget(e.target)) e.preventDefault();
-  }, true);
-});
-document.addEventListener('contextmenu', e => {
-  if (!isEditableTarget(e.target)) e.preventDefault();
-}, true);
-document.addEventListener('keydown', e => {
-  if (!isEditableTarget(e.target) && (e.ctrlKey || e.metaKey) && ['c', 'x'].includes(String(e.key).toLowerCase())) {
-    e.preventDefault();
-  }
-}, true);
+// Copy/select/context-menu blockers were removed: they did not protect data
+// (the RPC gateway does) and they broke copying message text/accessibility.
 if (msgInput) {
   // Keep ONE source of truth for focus/blur: _onComposerFocus/_onComposerBlur
   // above. Having a second pair of listeners here caused competing scrolls
@@ -5544,10 +5527,10 @@ function clearNotifications() { appNotifications=[]; saveNotifications(); render
 // ═══════ Global message search ═══════
 function openGlobalSearch() { const m=document.getElementById('global-search-modal'); if(m){m.style.display='flex';document.getElementById('global-search-input')?.focus();} }
 function closeGlobalSearch() { const m=document.getElementById('global-search-modal'); if(m)m.style.display='none'; }
-async function runGlobalSearch() { const q=(document.getElementById('global-search-input')?.value||'').trim(); const box=document.getElementById('global-search-results'); if(!box)return; if(q.length<2){box.innerHTML='<div class="notification-empty">Type at least 2 characters.</div>';return;} const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to search messages.</div>';return;} box.innerHTML='<div class="notification-empty">Searching...</div>'; try { const {data,error}=await c.from('private_messages').select('id,sender,receiver,content,created_at').or(`sender.eq.${currentUser},receiver.eq.${currentUser}`).ilike('content',`%${q}%`).order('created_at',{ascending:false}).limit(100); if(error)throw error; if(!data?.length){box.innerHTML='<div class="notification-empty">No matching messages.</div>';return;} box.innerHTML=data.map(m=>{const friend=m.sender===currentUser?m.receiver:m.sender;const text=getMessagePayload(m).text||String(m.content||'');return `<div class="global-search-result" data-search-friend="${escapeHtml(friend)}"><strong>${escapeHtml(friend)} · ${new Date(m.created_at).toLocaleString()}</strong><small>${escapeHtml(text.slice(0,180))}</small></div>`;}).join(''); } catch(e) { console.error(e); box.innerHTML='<div class="notification-empty">Search failed. Try again.</div>'; } }
+async function runGlobalSearch() { const q=(document.getElementById('global-search-input')?.value||'').trim(); const box=document.getElementById('global-search-results'); if(!box)return; if(q.length<2){box.innerHTML='<div class="notification-empty">Type at least 2 characters.</div>';return;} const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to search messages.</div>';return;} box.innerHTML='<div class="notification-empty">Searching...</div>'; try { const {data,error}=await chatRpc('chat_msg_search',{p_query:q,p_limit:100}); if(error)throw error; if(!data?.length){box.innerHTML='<div class="notification-empty">No matching messages.</div>';return;} box.innerHTML=data.map(m=>{const friend=m.sender===currentUser?m.receiver:m.sender;const text=getMessagePayload(m).text||String(m.content||'');return `<div class="global-search-result" data-search-friend="${escapeHtml(friend)}"><strong>${escapeHtml(friend)} · ${new Date(m.created_at).toLocaleString()}</strong><small>${escapeHtml(text.slice(0,180))}</small></div>`;}).join(''); } catch(e) { console.error(e); box.innerHTML='<div class="notification-empty">Search failed. Try again.</div>'; } }
 
 // ═══════ Personal statistics dashboard ═══════
-async function openDashboard() { const m=document.getElementById('dashboard-modal'),box=document.getElementById('dashboard-body'); if(!m||!box)return; m.style.display='flex'; box.innerHTML='<div class="notification-empty">Loading statistics...</div>'; const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to view statistics.</div>';return;} try { const {data,error}=await c.from('private_messages').select('sender,receiver,created_at,content').or(`sender.eq.${currentUser},receiver.eq.${currentUser}`).order('created_at',{ascending:true}).limit(1000); if(error)throw error; const rows=data||[], sent=rows.filter(x=>x.sender===currentUser).length, received=rows.length-sent, days=new Set(rows.map(x=>String(x.created_at||'').slice(0,10))).size, chats=new Set(rows.map(x=>x.sender===currentUser?x.receiver:x.sender)).size, words=rows.reduce((n,x)=>n+(getMessagePayload(x).text||String(x.content||'')).trim().split(/\s+/).filter(Boolean).length,0), ratio=rows.length?Math.round(sent/rows.length*100):0; box.innerHTML=`<div class="dashboard-grid"><div class="dashboard-card"><strong>${rows.length.toLocaleString()}</strong><span>Total messages</span></div><div class="dashboard-card"><strong>${chats.toLocaleString()}</strong><span>Active chats</span></div><div class="dashboard-card"><strong>${sent.toLocaleString()}</strong><span>Sent by you</span></div><div class="dashboard-card"><strong>${received.toLocaleString()}</strong><span>Received</span></div><div class="dashboard-card"><strong>${days.toLocaleString()}</strong><span>Active days</span></div><div class="dashboard-card"><strong>${words.toLocaleString()}</strong><span>Words exchanged</span></div></div><div class="dashboard-card" style="margin-top:10px;"><span>Your share of messages</span><div class="dashboard-bar"><i style="width:${ratio}%"></i></div><div style="display:flex;justify-content:space-between;font-size:.7rem;margin-top:5px;"><span>${ratio}% sent</span><span>${100-ratio}% received</span></div></div><div class="dashboard-footnote">Based on the latest 1,000 messages available to your account.</div>`; } catch(e){console.error(e);box.innerHTML='<div class="notification-empty">Could not load statistics.</div>'; } }
+async function openDashboard() { const m=document.getElementById('dashboard-modal'),box=document.getElementById('dashboard-body'); if(!m||!box)return; m.style.display='flex'; box.innerHTML='<div class="notification-empty">Loading statistics...</div>'; const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to view statistics.</div>';return;} try { const {data,error}=await chatRpc('chat_msg_stats_rows',{p_limit:1000}); if(error)throw error; const rows=data||[], sent=rows.filter(x=>x.sender===currentUser).length, received=rows.length-sent, days=new Set(rows.map(x=>String(x.created_at||'').slice(0,10))).size, chats=new Set(rows.map(x=>x.sender===currentUser?x.receiver:x.sender)).size, words=rows.reduce((n,x)=>n+(getMessagePayload(x).text||String(x.content||'')).trim().split(/\s+/).filter(Boolean).length,0), ratio=rows.length?Math.round(sent/rows.length*100):0; box.innerHTML=`<div class="dashboard-grid"><div class="dashboard-card"><strong>${rows.length.toLocaleString()}</strong><span>Total messages</span></div><div class="dashboard-card"><strong>${chats.toLocaleString()}</strong><span>Active chats</span></div><div class="dashboard-card"><strong>${sent.toLocaleString()}</strong><span>Sent by you</span></div><div class="dashboard-card"><strong>${received.toLocaleString()}</strong><span>Received</span></div><div class="dashboard-card"><strong>${days.toLocaleString()}</strong><span>Active days</span></div><div class="dashboard-card"><strong>${words.toLocaleString()}</strong><span>Words exchanged</span></div></div><div class="dashboard-card" style="margin-top:10px;"><span>Your share of messages</span><div class="dashboard-bar"><i style="width:${ratio}%"></i></div><div style="display:flex;justify-content:space-between;font-size:.7rem;margin-top:5px;"><span>${ratio}% sent</span><span>${100-ratio}% received</span></div></div><div class="dashboard-footnote">Based on the latest 1,000 messages available to your account.</div>`; } catch(e){console.error(e);box.innerHTML='<div class="notification-empty">Could not load statistics.</div>'; } }
 function closeDashboard() { const m=document.getElementById('dashboard-modal'); if(m)m.style.display='none'; }
 
 // ═══════ Search & other input events ═══════
@@ -5857,6 +5840,8 @@ document.addEventListener('click', e => {
     const c = getSupabase();
     if (messageSubscription && c) { c.removeChannel(messageSubscription); messageSubscription = null; }
     if (pollVoteSubscription && c) { c.removeChannel(pollVoteSubscription); pollVoteSubscription = null; }
+    if (messagePollTimer) { clearInterval(messagePollTimer); messagePollTimer = null; }
+    renderedMessageIds.clear();
     clearReply();
     toggleChatSearch(false);
     chatScreen.classList.remove('active');
