@@ -227,6 +227,17 @@ body.keyboard-active .app-bottom-nav { opacity:0; pointer-events:none; transform
 .moon-keeper-icon::before { content:"✦"; position:absolute; top:-.55em; inset-inline-end:-.75em; font-size:.62em; color:#e0e7ff; text-shadow:0 0 6px #a5b4fc,0 0 10px #c4b5fd; animation:moonKeeperTwinkle 2.2s ease-in-out infinite; z-index:1; }
 @keyframes moonKeeperTwinkle { 0%,100% { opacity:.45; transform:scale(.8) rotate(0deg); } 50% { opacity:1; transform:scale(1.2) rotate(24deg); } }
 html.liquid-glass .user-badge-moon-keeper { background:linear-gradient(115deg,rgba(11,6,32,.72),rgba(76,29,149,.55),rgba(30,64,175,.5)); backdrop-filter:blur(8px) saturate(160%); -webkit-backdrop-filter:blur(8px) saturate(160%); }
+.user-badge-the-master { color:#ffe9b0; border-color:rgba(245,197,66,.9); background:linear-gradient(115deg,#050505 0%,#1c1503 38%,#4a3205 62%,#0a0a0a 100%); text-shadow:0 0 8px rgba(245,197,66,.85); box-shadow:0 0 14px rgba(217,164,32,.5),inset 0 0 10px rgba(255,214,110,.14); letter-spacing:.05em; }
+.the-master-icon { position:relative; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:1.25em; height:1.25em; border-radius:50%; background:radial-gradient(circle at 32% 28%,#3a2c08,#0a0a0a 68%); border:1px solid rgba(245,197,66,.95); box-shadow:0 0 8px rgba(245,197,66,.75),inset 0 0 5px rgba(255,214,110,.45); }
+.the-master-icon::before { content:"♞"; font-size:.92em; line-height:1; color:#ffd968; text-shadow:0 0 6px rgba(245,197,66,.95); }
+.the-master-icon::after { content:"✦"; position:absolute; top:-.5em; inset-inline-end:-.55em; font-size:.55em; color:#fff3c4; text-shadow:0 0 6px #f5c542; animation:moonKeeperTwinkle 2.6s ease-in-out infinite; }
+html.liquid-glass .user-badge-the-master { background:linear-gradient(115deg,rgba(5,5,5,.78),rgba(74,50,5,.55),rgba(20,16,4,.7)); backdrop-filter:blur(8px) saturate(150%); -webkit-backdrop-filter:blur(8px) saturate(150%); }
+.user-badge-guardian { color:#dff6ff; border-color:rgba(125,211,252,.9); background:linear-gradient(115deg,#04121f 0%,#0b3a5c 42%,#065f46 82%,#04121f 100%); text-shadow:0 0 8px rgba(125,211,252,.9); box-shadow:0 0 14px rgba(56,189,248,.45),inset 0 0 10px rgba(167,243,208,.16); letter-spacing:.05em; }
+.guardian-icon { position:relative; flex:0 0 auto; width:1.05em; height:1.2em; clip-path:polygon(50% 0%,100% 14%,100% 52%,50% 100%,0% 52%,0% 14%); background:linear-gradient(160deg,#e0f2fe 0%,#38bdf8 38%,#0369a1 72%,#10b981 115%); filter:drop-shadow(0 0 5px rgba(56,189,248,.9)); }
+.guardian-icon::before { content:""; position:absolute; inset:18% 30% 34%; clip-path:polygon(50% 0%,100% 16%,100% 55%,50% 100%,0% 55%,0% 16%); background:linear-gradient(180deg,#f0fdfa,#6ee7b7); opacity:.95; }
+.guardian-icon::after { content:"✦"; position:absolute; top:-.45em; inset-inline-end:-.7em; font-size:.55em; color:#bae6fd; text-shadow:0 0 6px #38bdf8,0 0 10px #34d399; animation:moonKeeperTwinkle 2.4s ease-in-out infinite; }
+html.liquid-glass .user-badge-guardian { background:linear-gradient(115deg,rgba(4,18,31,.72),rgba(3,105,161,.5),rgba(6,95,70,.5)); backdrop-filter:blur(8px) saturate(160%); -webkit-backdrop-filter:blur(8px) saturate(160%); }
+@media (prefers-reduced-motion: reduce) { .the-master-icon::after,.guardian-icon::after { animation:none; } }
 @media (prefers-reduced-motion: reduce) { .moon-keeper-icon::before { animation:none; } }
 .user-badge-dev-neon { color:#f0ddff; border-color:rgba(196,118,255,.72); background:linear-gradient(135deg,rgba(101,24,175,.72),rgba(225,126,255,.32)); text-shadow:0 0 8px rgba(220,150,255,.95); box-shadow:0 0 12px rgba(177,83,255,.5),inset 0 0 10px rgba(255,255,255,.08); }
 .user-badge-dev-spectrum { color:#e6f7ff; border-color:rgba(71,214,255,.75); background:linear-gradient(110deg,rgba(104,28,223,.78),rgba(16,164,255,.5),rgba(240,44,193,.52)); text-shadow:0 0 7px rgba(83,220,255,.9); box-shadow:0 0 13px rgba(37,183,255,.42); }
@@ -1222,6 +1233,8 @@ html.liquid-glass .avatar, html.liquid-glass .chat-avatar { border:1px solid var
         <p class="mazen-badge-intro">اختار الشارة اللي تظهر جنب اسم Mazen في الهيدر وقائمة الشات.</p>
         <div class="mazen-badge-options">
           <button type="button" class="mazen-badge-option" data-mazen-badge="moon-keeper"><span class="mazen-badge-option-main"><span class="user-badge user-badge-moon-keeper mazen-badge-preview"><span class="moon-keeper-icon" aria-hidden="true"></span> Moon Keeper</span><strong>Moon Keeper</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+          <button type="button" class="mazen-badge-option" data-mazen-badge="the-master"><span class="mazen-badge-option-main"><span class="user-badge user-badge-the-master mazen-badge-preview"><span class="the-master-icon" aria-hidden="true"></span> The Master</span><strong>The Master</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
+          <button type="button" class="mazen-badge-option" data-mazen-badge="guardian"><span class="mazen-badge-option-main"><span class="user-badge user-badge-guardian mazen-badge-preview"><span class="guardian-icon" aria-hidden="true"></span> Guardian</span><strong>Guardian</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-mazen-badge="dev-neon"><span class="mazen-badge-option-main"><span class="user-badge user-badge-dev-neon mazen-badge-preview">DEV</span><strong>DEV Neon</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-mazen-badge="dev-spectrum"><span class="mazen-badge-option-main"><span class="user-badge user-badge-dev-spectrum mazen-badge-preview"><i class="fa-solid fa-code"></i> DEV</span><strong>DEV Spectrum</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
           <button type="button" class="mazen-badge-option" data-mazen-badge="own-crown"><span class="mazen-badge-option-main"><span class="user-badge user-badge-own-crown mazen-badge-preview"><i class="fa-solid fa-crown"></i> OWN</span><strong>OWN Crown</strong></span><i class="fa-solid fa-check mazen-badge-option-check"></i></button>
@@ -3049,7 +3062,7 @@ function handleBottomNav(action) {
 }
 
 // ═══════ Account badges ═══════
-const MAZEN_BADGE_STYLES = new Set(['moon-keeper','dev-neon','dev-spectrum','own-crown','none']);
+const MAZEN_BADGE_STYLES = new Set(['moon-keeper','the-master','guardian','dev-neon','dev-spectrum','own-crown','none']);
 const NONA_BADGE_STYLES = new Set(['nona-prin-red','nona-prin-own','nona-prin-rose','nona-prin-spectrum','nona-prin-gold','nona-prin-pink','nona-prin-moon','nona-prin-celestial','nona-heart-dev','nona-heart-dev-spectrum','nona-soul-own','none']);
 const NONA_BADGE_LABELS = new Set(['QN','QUE','RYL','Royal','PRIN','Moon','Soul of OWN','Heart of DEV','Hert']);
 let mazenBadgeStyle = 'dev-neon';
@@ -3062,6 +3075,8 @@ function renderMazenBadge(username, style) {
   const selected = MAZEN_BADGE_STYLES.has(style) ? style : mazenBadgeStyle;
   if (selected === 'none') return '';
   if (selected === 'moon-keeper') return '<span class="user-badge user-badge-moon-keeper" title="Moon Keeper"><span class="moon-keeper-icon" aria-hidden="true"></span> Moon Keeper</span>';
+  if (selected === 'the-master') return '<span class="user-badge user-badge-the-master" title="The Master"><span class="the-master-icon" aria-hidden="true"></span> The Master</span>';
+  if (selected === 'guardian') return '<span class="user-badge user-badge-guardian" title="Guardian"><span class="guardian-icon" aria-hidden="true"></span> Guardian</span>';
   if (selected === 'own-crown') return '<span class="user-badge user-badge-own-crown" title="Owner"><i class="fa-solid fa-crown"></i> OWN</span>';
   if (selected === 'dev-spectrum') return '<span class="user-badge user-badge-dev-spectrum" title="Developer"><i class="fa-solid fa-code"></i> DEV</span>';
   return '<span class="user-badge user-badge-dev-neon" title="Developer">DEV</span>';
