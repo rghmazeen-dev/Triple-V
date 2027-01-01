@@ -1087,6 +1087,24 @@ input, textarea, select { font-size:16px; }
   .chat-user-name .user-badge { font-size:.5em; padding:3px 6px; }
 }
 
+/* Name must never collapse to "N....": the wide badges (112px min-width)
+   were eating the name's space in the header/list. Reserve the name's full
+   width, size badges to their content, and reclaim a few px from gaps. */
+.chat-header .chat-name-text { flex:0 1 auto; min-width:3.1em; }
+.chat-header .chat-user-name .user-badge { flex:0 1 auto; min-width:0; font-size:.5em; letter-spacing:.04em; padding:3px 7px; }
+.chat-item-name .chat-name-text { flex:0 1 auto; min-width:3.1em; }
+.chat-item-name .user-badge { flex:0 1 auto; min-width:0; font-size:.46em; letter-spacing:.03em; padding:2px 5px; }
+@media (max-width:430px) {
+  .chat-header { gap:8px; padding-inline:10px; }
+  .chat-header-main { gap:8px; }
+  .chat-header .chat-back { padding:4px; }
+  .chat-avatar { width:46px; height:46px; flex-basis:46px; }
+  .chat-header-actions .chat-header-icon { width:40px; height:40px; min-width:40px; }
+  .chat-item { gap:10px; padding-inline:12px; }
+  .chat-item .avatar { width:46px; height:46px; flex-basis:46px; }
+  .chat-item-action { width:28px; height:28px; }
+}
+
 /* Items 7/10: search highlight, jump chip, couple days counter */
 .global-search-result mark, .bubble mark.srch { background:rgba(255,193,7,.55); color:inherit; border-radius:3px; padding:0 1px; }
 .global-search-result .gsr-date { color:var(--text-muted); font-size:.72rem; font-weight:400; }
