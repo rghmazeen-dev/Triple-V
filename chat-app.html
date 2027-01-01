@@ -1037,9 +1037,36 @@ input, textarea, select { font-size:16px; }
 }
 @media (prefers-reduced-motion:reduce) { * { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 
-.chat-user-name { display:flex; align-items:center; gap:6px; max-width:calc(100vw - 196px); overflow:visible; text-overflow:clip; }
-.chat-user-name .user-badge { flex:0 0 auto; }
-@media (max-width:600px) { .chat-user-name { max-width:calc(100vw - 188px); } }
+/* Header name + badge: badge stays glued to the name, the name truncates,
+   and the call/starred actions keep their own fixed space — no overlap. */
+.chat-header { gap:10px; }
+.chat-header-main { flex:1 1 auto; min-width:0; }
+.chat-user-info { flex:1 1 auto; min-width:0; }
+.chat-user-name { display:flex; align-items:center; gap:5px; width:100%; max-width:100%; min-width:0; overflow:visible; text-overflow:clip; }
+.chat-name-text { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-user-name .user-badge,
+.chat-user-name .mazen-verified-badge,
+.chat-user-name .electric-bolt-icon { flex:0 0 auto; margin-inline-start:0; pointer-events:none; }
+.chat-user-name .user-badge:hover { transform:none; }
+.chat-user-name .mazen-electric-name { flex:0 1 auto; min-width:0; max-width:100%; }
+.chat-user-name .mazen-electric-name > span:first-child { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-header-actions { flex:0 0 auto; margin-inline-start:auto; position:relative; z-index:2; }
+.chat-header-actions .chat-header-icon { flex:0 0 auto; }
+/* Chat list rows: same principle — name truncates, badge/time/actions never collide. */
+.chat-item-name { display:flex; align-items:center; gap:5px; flex:1 1 auto; min-width:0; font-size:.95rem; white-space:nowrap; padding:4px 3px; margin:-4px -3px; }
+.chat-item-name .user-badge,
+.chat-item-name .mazen-verified-badge,
+.chat-item-name .electric-bolt-icon { flex:0 0 auto; margin-inline-start:0; pointer-events:none; }
+.chat-item-name .user-badge:hover { transform:none; }
+.chat-item-name .mazen-electric-name { flex:0 1 auto; min-width:0; max-width:100%; }
+.chat-item-name .mazen-electric-name > span:first-child { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-item-time { flex:0 0 auto; }
+@media (max-width:380px) {
+  .chat-header { gap:8px; padding-inline:10px; }
+  .chat-header-main { gap:8px; }
+  .chat-avatar { width:40px; height:40px; flex-basis:40px; }
+  .chat-user-name .user-badge { font-size:.5em; padding:3px 6px; }
+}
 
 /* Items 7/10: search highlight, jump chip, couple days counter */
 .global-search-result mark, .bubble mark.srch { background:rgba(255,193,7,.55); color:inherit; border-radius:3px; padding:0 1px; }
@@ -3109,9 +3136,9 @@ function renderNameWithAccountBadge(displayName, username, style) {
   const name = escapeHtml(displayName || username || '');
   const selected = isMazenUsername(username) ? (MAZEN_BADGE_STYLES.has(style) ? style : mazenBadgeStyle) : null;
   if (selected === 'lightning' || selected === 'thunder') {
-    return `<span class="mazen-electric-name ${selected}" title="${selected === 'lightning' ? 'Lightning' : 'Thunder'}"><span>${name}</span>${renderMazenElectricIcon(selected)}<svg class="electric-snake" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M4 20 L11 8 L19 13 L27 5 L36 11 L46 4 L56 10 L66 4 L75 11 L85 6 L94 14 L97 22 L90 31 L80 27 L70 35 L59 29 L48 36 L37 30 L26 35 L16 29 L7 33 L3 25 Z"/></svg></span>`;
+    return `<span class="mazen-electric-name ${selected}" title="${selected === 'lightning' ? 'Lightning' : 'Thunder'}"><span class="chat-name-text">${name}</span>${renderMazenElectricIcon(selected)}<svg class="electric-snake" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M4 20 L11 8 L19 13 L27 5 L36 11 L46 4 L56 10 L66 4 L75 11 L85 6 L94 14 L97 22 L90 31 L80 27 L70 35 L59 29 L48 36 L37 30 L26 35 L16 29 L7 33 L3 25 Z"/></svg></span>`;
   }
-  return `${name}${renderAccountBadge(username, style)}`;
+  return `<span class="chat-name-text">${name}</span>${renderAccountBadge(username, style)}`;
 }
 function renderMazenBadge(username, style) {
   if (!isMazenUsername(username)) return '';
@@ -3199,7 +3226,7 @@ async function setNonaBadgeStyle(style) {
     loadRecentChats();
     if (currentChatFriend && isNonaUsername(currentChatFriend)) {
       const label = document.getElementById('chat-with-name');
-      if (label) label.innerHTML = `${escapeHtml(label.dataset.usernameDisplay || 'Nona')}${renderNonaBadge('Nona', nonaBadgeStyle, nonaBadgeLabel)}`;
+      if (label) label.innerHTML = renderNameWithAccountBadge(label.dataset.usernameDisplay || 'Nona', 'Nona', nonaBadgeStyle);
     }
   }
 }
@@ -3235,7 +3262,7 @@ async function setNonaBadgeLabel(label) {
     loadRecentChats();
     if (currentChatFriend && isNonaUsername(currentChatFriend)) {
       const header = document.getElementById('chat-with-name');
-      if (header) header.innerHTML = `${escapeHtml(header.dataset.usernameDisplay || 'Nona')}${renderNonaBadge('Nona', nonaBadgeStyle, nonaBadgeLabel)}`;
+      if (header) header.innerHTML = renderNameWithAccountBadge(header.dataset.usernameDisplay || 'Nona', 'Nona', nonaBadgeStyle);
     }
   }
 }
@@ -3928,8 +3955,8 @@ async function loadRecentChats() {
       : `<span class="chat-item-preview">${escapeHtml(prev)}</span>`;
     d.innerHTML = `<div class="avatar">${ai}</div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <h4 style="font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 3px;margin:-4px -3px;">${renderNameWithAccountBadge(dn, f, p?.badge_style)}</h4>
-        ${tstr ? `<span style="font-size:.66rem;color:var(--text-muted);flex:none;">${tstr}</span>` : ''}
+        <h4 class="chat-item-name">${renderNameWithAccountBadge(dn, f, p?.badge_style)}</h4>
+        ${tstr ? `<span class="chat-item-time" style="font-size:.66rem;color:var(--text-muted);">${tstr}</span>` : ''}
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         ${preview}
