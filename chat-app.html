@@ -1006,7 +1006,7 @@ input, textarea, select { font-size:16px; }
 .global-search-result mark, .bubble mark.srch { background:rgba(255,193,7,.55); color:inherit; border-radius:3px; padding:0 1px; }
 .global-search-result .gsr-date { color:var(--text-muted); font-size:.72rem; font-weight:400; }
 .jump-latest-chip { align-self:center; margin:10px auto 4px; padding:8px 16px; border-radius:999px; border:1px solid var(--glass-border); background:var(--card-bg); color:var(--accent-color); font-weight:800; font-size:.8rem; cursor:pointer; }
-.couple-days { display:none; align-items:center; gap:5px; color:#ff9ec4; font-size:.72rem; font-weight:800; margin-top:3px; white-space:nowrap; cursor:pointer; }
+.couple-days { display:none; align-items:center; gap:3px; color:#ff9ec4; font-size:.62rem; font-weight:800; margin-top:2px; letter-spacing:.02em; white-space:nowrap; cursor:pointer; }
 .couple-days.show { display:flex; }
 .couple-days.celebrate { color:#ffd166; animation:couplePulse 1.2s ease-in-out infinite; }
 @keyframes couplePulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.06); } }
@@ -1401,7 +1401,7 @@ html.liquid-glass .avatar, html.liquid-glass .chat-avatar { border:1px solid var
       <div class="chat-user-info">
         <h3 id="chat-with-name" class="chat-user-name">Friend Name</h3>
         <span id="chat-user-status" class="chat-user-status offline"><span class="status-dot"></span><span class="status-text">Offline</span></span>
-        <span id="couple-days" class="couple-days" title="أيامكم مع بعض — دوس عشان تضبط التاريخ"></span>
+        <span id="couple-days" class="couple-days" title="Days together"></span>
       </div>
     </div>
     <div class="chat-header-actions">
@@ -5905,15 +5905,13 @@ function updateCoupleDaysBar(friend = currentChatFriend) {
   el.classList.add('show');
   if (!info) {
     el.classList.remove('celebrate');
-    el.textContent = '💗 اضبطوا تاريخ أول يوم ليكم من الإعدادات';
+    el.textContent = '💗';
     return;
   }
   el.classList.toggle('celebrate', info.isAnnual || info.isMonthly);
-  el.textContent = info.isAnnual
-    ? `🎉 ${info.years} ${info.years === 1 ? 'سنة' : 'سنين'} مع بعض · ${info.days.toLocaleString('ar-EG')} يوم 💗`
-    : info.isMonthly
-      ? `💗 ${info.days.toLocaleString('ar-EG')} يوم مع بعض · ذكرى شهرية النهاردة 🎉`
-      : `💗 ${info.days.toLocaleString('ar-EG')} يوم مع بعض`;
+  el.textContent = (info.isAnnual || info.isMonthly)
+    ? `🎉 💗 ${info.days.toLocaleString('en-US')}`
+    : `💗 ${info.days.toLocaleString('en-US')}`;
 }
 function celebrateCoupleIfDue() {
   const info = coupleDaysInfo(coupleStartDate);
