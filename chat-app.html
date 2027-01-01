@@ -1001,6 +1001,19 @@ input, textarea, select { font-size:16px; }
 .chat-user-name { display:flex; align-items:center; gap:6px; max-width:calc(100vw - 196px); overflow:visible; text-overflow:clip; }
 .chat-user-name .user-badge { flex:0 0 auto; }
 @media (max-width:600px) { .chat-user-name { max-width:calc(100vw - 188px); } }
+
+/* Items 7/10: search highlight, jump chip, couple days counter */
+.global-search-result mark, .bubble mark.srch { background:rgba(255,193,7,.55); color:inherit; border-radius:3px; padding:0 1px; }
+.global-search-result .gsr-date { color:var(--text-muted); font-size:.72rem; font-weight:400; }
+.jump-latest-chip { align-self:center; margin:10px auto 4px; padding:8px 16px; border-radius:999px; border:1px solid var(--glass-border); background:var(--card-bg); color:var(--accent-color); font-weight:800; font-size:.8rem; cursor:pointer; }
+.couple-days { display:none; align-items:center; gap:5px; color:#ff9ec4; font-size:.72rem; font-weight:800; margin-top:3px; white-space:nowrap; cursor:pointer; }
+.couple-days.show { display:flex; }
+.couple-days.celebrate { color:#ffd166; animation:couplePulse 1.2s ease-in-out infinite; }
+@keyframes couplePulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.06); } }
+.couple-hearts { position:fixed; inset:0; z-index:430; pointer-events:none; overflow:hidden; }
+.couple-hearts span { position:absolute; bottom:-40px; font-size:26px; animation:coupleHeartUp 3.4s ease-in forwards; }
+@keyframes coupleHeartUp { to { transform:translateY(-110vh) rotate(24deg); opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .couple-days.celebrate, .couple-hearts span { animation:none; } }
 </style>
 </head>
 <body>
@@ -1257,6 +1270,17 @@ input, textarea, select { font-size:16px; }
         <button type="button" class="secondary-btn" id="logout-other-sessions-btn">Sign out other sessions</button>
       </div>
     </div>
+    <div class="settings-section" id="couple-section" style="display:none;">
+      <button type="button" class="settings-section-header" data-toggle-section="couple-section-body">
+        <span><i class="fa-solid fa-heart"></i> أيامنا مع بعض 💗</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i>
+      </button>
+      <div class="settings-section-body" id="couple-section-body">
+        <p class="mazen-badge-intro">اختاروا تاريخ أول يوم ليكم مع بعض، والعدّاد هيظهر فوق محادثتكم ويحتفل بيكم كل شهر وكل سنة. التاريخ بيتحفظ عندكم انتو الاتنين بس.</p>
+        <input type="date" id="couple-start-input" class="profile-name-input" aria-label="تاريخ بداية العلاقة">
+        <button type="button" id="couple-save-btn" class="profile-save-btn" style="margin-top:9px;">حفظ التاريخ 💗</button>
+        <div class="profile-save-status" id="couple-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
     <div class="settings-section"><button type="button" class="settings-section-header" data-toggle-section="stats-dashboard-section-body"><span>Personal statistics</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i></button><div class="settings-section-body" id="stats-dashboard-section-body"><button type="button" class="profile-save-btn" id="open-dashboard-btn"><i class="fa-solid fa-chart-simple"></i> Open statistics dashboard</button></div></div>
     <div class="settings-section">
       <button type="button" id="logout-btn" class="logout-btn" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.25);border-radius:13px;padding:12px;cursor:pointer;font:inherit;font-weight:800;"><i class="fa-solid fa-right-from-bracket"></i><span>Logout</span></button>
@@ -1272,6 +1296,7 @@ input, textarea, select { font-size:16px; }
       <div class="chat-user-info">
         <h3 id="chat-with-name" class="chat-user-name">Friend Name</h3>
         <span id="chat-user-status" class="chat-user-status offline"><span class="status-dot"></span><span class="status-text">Offline</span></span>
+        <span id="couple-days" class="couple-days" title="أيامكم مع بعض — دوس عشان تضبط التاريخ"></span>
       </div>
     </div>
     <div class="chat-header-actions">
@@ -2377,6 +2402,7 @@ async function completeApprovedLogin(data, uv, sessionProof) {
   showArchivedChats = false;
   setTimeout(() => showWelcomeBouquet(currentUser), 180);
   loadNotificationsForUser();
+  initCoupleCounter();
   document.getElementById('welcome-text').innerText = t('home.welcome') + currentUser;
   authScreen.classList.remove('active');
   homeScreen.classList.add('active');
@@ -2845,6 +2871,7 @@ function openSettings() {
   refreshMazenBadgeControls();
   bindNonaBadgeControls();
   refreshNonaBadgeControls();
+  refreshCoupleControls();
 }
 function closeSettings() {
   const o = document.getElementById('settings-overlay');
@@ -3249,7 +3276,8 @@ function getSeen(f) {
 // JS Part 3: Chat + Messages + Extras
 // ============================================================
 
-const PAGE_SIZE = 40;
+const PAGE_SIZE = 30; // first page on open (item 14: lighter)
+const OLDER_PAGE_SIZE = 25; // each older page while scrolling up
 let oldestLoadedAt = null;
 let oldestLoadedId = null;
 let noMoreOlder = false;
@@ -3779,10 +3807,30 @@ function showTulipWelcome(username = currentUser) {
   overlay.className = 'tulip-welcome-overlay';
   const sparkles = [[12,18],[84,14],[20,72],[88,66],[50,8],[70,84]].map(([x,y],i) => `<span class="tulip-sparkle" style="left:${x}%;top:${y}%;--sparkle-delay:${i * .45}s">✦</span>`).join('');
   const petals = Array.from({ length: 10 }, (_, i) => `<span class="tulip-falling-petal" style="left:${6 + i * 9}%;--petal-delay:${i * .55}s;--petal-x:${(i % 2 ? 1 : -1) * (24 + i * 4)}px">❀</span>`).join('');
-  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" src="assets/tulip_bouquet.mp4" autoplay muted loop playsinline preload="auto"></video><canvas class="tulip-welcome-canvas" aria-hidden="true"></canvas>${sparkles}${petals}<div class="tulip-welcome-caption">For Nona<small>دوس مرتين ورا بعض عشان تقفل · Double-tap to close</small></div></div>`;
+  overlay.innerHTML = `<div class="tulip-welcome-card" aria-hidden="true"><video class="tulip-welcome-video" autoplay muted loop playsinline preload="metadata"></video><canvas class="tulip-welcome-canvas" aria-hidden="true"></canvas>${sparkles}${petals}<div class="tulip-welcome-caption">For Nona<small>دوس مرتين ورا بعض عشان تقفل · Double-tap to close</small></div></div>`;
   document.body.appendChild(overlay);
   const video = overlay.querySelector('.tulip-welcome-video');
   const canvas = overlay.querySelector('.tulip-welcome-canvas');
+  // Item 14: light re-encode (~1.4MB instead of ~24MB), shipped base64
+  // because the GitHub connector only pushes text files. The original
+  // assets/tulip_bouquet.mp4 stays as a fallback if the light one fails.
+  let tulipObjectUrl = '';
+  fetch('assets/tulip_bouquet_lite.mp4.b64?v=1', { cache: 'force-cache' })
+    .then((res) => { if (!res.ok) throw new Error('light bouquet load failed'); return res.text(); })
+    .then((b64) => {
+      if (!overlay.isConnected) return;
+      const binary = atob(b64.replace(/\s+/g, ''));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      tulipObjectUrl = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+      video.src = tulipObjectUrl;
+      return video.play();
+    })
+    .catch(() => {
+      if (!overlay.isConnected) return;
+      video.src = 'assets/tulip_bouquet.mp4';
+      video.play?.().catch(() => {});
+    });
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   let rafId = 0;
   const drawBouquet = () => {
@@ -3809,7 +3857,7 @@ function showTulipWelcome(username = currentUser) {
   video.play?.().catch(() => {});
   rafId = requestAnimationFrame(drawBouquet);
   let lastTapAt = 0;
-  const closeBouquet = () => { cancelAnimationFrame(rafId); overlay.remove(); };
+  const closeBouquet = () => { cancelAnimationFrame(rafId); if (tulipObjectUrl) URL.revokeObjectURL(tulipObjectUrl); overlay.remove(); };
   overlay.addEventListener('click', () => {
     const now = Date.now();
     if (now - lastTapAt < 400) closeBouquet();
@@ -3874,7 +3922,7 @@ function showWelcomeBouquet(username = currentUser) {
 }
 
 // ═══════ Open Chat ═══════
-async function openChat(fn) {
+async function openChat(fn, opts = {}) {
   await refreshHiddenChatPartners();
   const messagesHidden = isHiddenChatPartner(fn);
   const hiddenCutoff = hiddenCutoffFor(fn);
@@ -3920,6 +3968,7 @@ async function openChat(fn) {
   });
 
   updateChatUserStatus();
+  updateCoupleDaysBar(fn);
   applyCustomBg(fn);
   homeScreen.classList.remove('active');
   chatScreen.classList.add('active');
@@ -3988,11 +4037,16 @@ async function openChat(fn) {
       batchLoadExtras(arr);
       if (!noMoreOlder) prependLoadMoreChip();
       if (onlineUsers.has(fn)) upgradeReceipts('delivered');
-      settleAndScroll();
-      setTimeout(settleAndScroll, 350);
-      setTimeout(settleAndScroll, 800);
+      if (opts.jumpMessageId) {
+        jumpToLoadedOrAround(fn, opts.jumpMessageId, loadToken);
+      } else {
+        settleAndScroll();
+        setTimeout(settleAndScroll, 350);
+        setTimeout(settleAndScroll, 800);
+      }
     } else {
       chatBox.innerHTML = `<div class="empty-state empty-chat-message"><i class="fa-regular fa-comments"></i><p>${escapeHtml(t('chat.empty'))} ${escapeHtml(fn)}</p></div>`;
+      if (opts.jumpMessageId) jumpToLoadedOrAround(fn, opts.jumpMessageId, loadToken);
     }
   }
 }
@@ -4095,9 +4149,9 @@ async function loadOlderMessages() {
   try {
     const { data, error } = await chatRpc('chat_msg_older', {
       p_friend: currentChatFriend, p_before_id: oldestLoadedId,
-      p_cutoff: hiddenCutoffFor(currentChatFriend) || null, p_limit: PAGE_SIZE });
+      p_cutoff: hiddenCutoffFor(currentChatFriend) || null, p_limit: OLDER_PAGE_SIZE });
     if (error) throw error;
-    if (!data || data.length < PAGE_SIZE) noMoreOlder = true;
+    if (!data || data.length < OLDER_PAGE_SIZE) noMoreOlder = true;
     if (data && data.length) {
       // Advance the cursor past every returned row, even filtered ones,
       // so hidden/duplicate rows are never re-fetched.
@@ -4541,9 +4595,14 @@ function toggleChatSearch(force) {
   if (show) { const i = document.getElementById('chat-search-input'); if (i) i.focus(); }
   else clearChatSearch();
 }
-function clearChatSearch() {
+let _serverSearchIds = [];
+let _serverSearchIdx = -1;
+let _chatSearchTimer = 0;
+function clearChatSearch(keepInput = false) {
   const inp = document.getElementById('chat-search-input');
-  if (inp) inp.value = '';
+  if (inp && !keepInput) inp.value = '';
+  _serverSearchIds = [];
+  _serverSearchIdx = -1;
   const cnt = document.getElementById('chat-search-count');
   if (cnt) cnt.textContent = '';
   chatBox.querySelectorAll('mark.srch').forEach(m => {
@@ -4556,9 +4615,9 @@ function clearChatSearch() {
   _searchIdx = 0;
 }
 function runChatSearch() {
-  clearChatSearch();
   const q = (document.getElementById('chat-search-input')?.value || '').trim();
-  if (!q) return;
+  clearChatSearch(true);
+  if (!q) { updateSearchCount(); return; }
   let rx;
   try { rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); } catch(e) { return; }
   chatBox.querySelectorAll('.bubble').forEach(b => {
@@ -4568,7 +4627,23 @@ function runChatSearch() {
   });
   _searchMatches = Array.from(chatBox.querySelectorAll('mark.srch'));
   updateSearchCount();
-  if (_searchMatches.length) jumpToMatch(0);
+  if (_searchMatches.length) { jumpToMatch(0); return; }
+  // Nothing in the loaded page: search the whole conversation on the
+  // server (item 7) so old messages are reachable too. Debounced.
+  if (q.length >= 2 && currentChatFriend) {
+    const friend = currentChatFriend;
+    clearTimeout(_chatSearchTimer);
+    _chatSearchTimer = setTimeout(async () => {
+      const { data, error } = await chatRpc('chat_msg_search',
+        { p_query: q, p_limit: 50, p_friend: friend });
+      if (error || currentChatFriend !== friend) return;
+      if ((document.getElementById('chat-search-input')?.value || '').trim() !== q) return;
+      _serverSearchIds = (data || []).map(m => m.id);
+      _serverSearchIdx = -1;
+      updateSearchCount();
+      if (_serverSearchIds.length) jumpToMatch(0);
+    }, 450);
+  }
 }
 function highlightIn(root, rx) {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
@@ -4600,10 +4675,22 @@ function highlightIn(root, rx) {
 }
 function updateSearchCount() {
   const cnt = document.getElementById('chat-search-count');
-  if (cnt) cnt.textContent = _searchMatches.length ? `${_searchIdx + 1}/${_searchMatches.length}` : '0';
+  if (!cnt) return;
+  if (_searchMatches.length) cnt.textContent = `${_searchIdx + 1}/${_searchMatches.length}`;
+  else if (_serverSearchIds.length) cnt.textContent = `${Math.max(_serverSearchIdx + 1, 1)}/${_serverSearchIds.length} قديمة`;
+  else cnt.textContent = '0';
 }
 function jumpToMatch(i) {
-  if (!_searchMatches.length) { updateSearchCount(); return; }
+  if (!_searchMatches.length) {
+    // Server (old-message) results: cycle through them, loading the
+    // window around each one (item 7).
+    if (_serverSearchIds.length && currentChatFriend) {
+      _serverSearchIdx = ((i % _serverSearchIds.length) + _serverSearchIds.length) % _serverSearchIds.length;
+      updateSearchCount();
+      jumpToLoadedOrAround(currentChatFriend, _serverSearchIds[_serverSearchIdx], messageLoadSequence);
+    } else updateSearchCount();
+    return;
+  }
   _searchIdx = (i + _searchMatches.length) % _searchMatches.length;
   _searchMatches.forEach((m, j) => {
     m.classList.toggle('active', j === _searchIdx);
@@ -4617,6 +4704,58 @@ function jumpToMatch(i) {
     group._searchFlashTimer = setTimeout(() => group.classList.remove('flash'), 900);
   }
   updateSearchCount();
+}
+
+// ═══════ Jump to a message (item 7) ═══════
+function flashMessageGroup(mid) {
+  const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`);
+  if (!g) return false;
+  g.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  g.classList.add('flash');
+  clearTimeout(g._jumpFlashTimer);
+  g._jumpFlashTimer = setTimeout(() => g.classList.remove('flash'), 1600);
+  return true;
+}
+async function jumpToLoadedOrAround(friend, mid, loadToken) {
+  if (flashMessageGroup(mid)) return true;
+  // Not loaded (old message): fetch the window around it through the
+  // proof-checked RPC, which only returns rows from this pair.
+  const { data, error } = await chatRpc('chat_msg_around', {
+    p_friend: friend, p_message_id: Number(mid),
+    p_before: 20, p_after: 20,
+    p_cutoff: hiddenCutoffFor(friend) || null });
+  if (loadToken !== messageLoadSequence || currentChatFriend !== friend) return false;
+  const rows = (data || []).filter(m => !isOldHiddenMessage(friend, m.created_at));
+  if (error || !rows.length) { toast('مش لاقي الرسالة دي', 'error'); return false; }
+  chatBox.innerHTML = '';
+  renderedMessageIds.clear();
+  msgCache.clear();
+  oldestLoadedAt = rows[0].created_at;
+  oldestLoadedId = rows[0].id;
+  noMoreOlder = false;
+  prependLoadMoreChip();
+  const frag = document.createDocumentFragment();
+  rows.forEach(m => { renderedMessageIds.add(String(m.id)); frag.appendChild(buildMessageGroup(m)); });
+  chatBox.appendChild(frag);
+  batchLoadExtras(rows);
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'jump-latest-chip';
+  chip.textContent = '⬇ ارجع لأحدث الرسائل';
+  chip.onclick = () => openChat(friend);
+  chatBox.appendChild(chip);
+  requestAnimationFrame(() => flashMessageGroup(mid));
+  setTimeout(() => flashMessageGroup(mid), 350);
+  return true;
+}
+function jumpToMessage(friend, mid) {
+  if (!friend || mid == null) return;
+  if (String(currentChatFriend || '').toLowerCase() === String(friend).toLowerCase()
+      && chatScreen.classList.contains('active')) {
+    jumpToLoadedOrAround(friend, mid, messageLoadSequence);
+  } else {
+    openChat(friend, { jumpMessageId: mid });
+  }
 }
 
 // ═══════ Connection Banner ═══════
@@ -5600,10 +5739,154 @@ function closeNotifications() { const m=document.getElementById('notifications-m
 function markNotificationsRead() { appNotifications.forEach(n=>n.read=true); saveNotifications(); renderNotifications(); updateNotificationBadge(); }
 function clearNotifications() { appNotifications=[]; saveNotifications(); renderNotifications(); updateNotificationBadge(); }
 
+// ═══════ Days together counter (item 10) ═══════
+// Only for the Mazen/Shuu + Nona pair. The start date is set by them in
+// Settings and stored server-side (chat_couple_get/set) so both phones
+// agree; localStorage is only an offline cache. No date is pre-filled.
+let coupleStartDate = '';
+try { coupleStartDate = localStorage.getItem('couple-start-date') || ''; } catch(e) {}
+function isCoupleAccount(u) { return ['shuu', 'mazen', 'nona'].includes(String(u || '').trim().toLowerCase()); }
+function isCouplePair(me, friend) {
+  const a = String(me || '').trim().toLowerCase();
+  const b = String(friend || '').trim().toLowerCase();
+  return (['shuu', 'mazen'].includes(a) && b === 'nona')
+      || (a === 'nona' && ['shuu', 'mazen'].includes(b));
+}
+function coupleFriendForMe() {
+  return String(currentUser || '').trim().toLowerCase() === 'nona' ? 'shuu' : 'nona';
+}
+function coupleDaysInfo(startStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startStr || ''));
+  if (!m) return null;
+  const start = new Date(+m[1], +m[2] - 1, +m[3]);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((today - start) / 86400000);
+  if (diff < 0) return null;
+  const years = today.getFullYear() - start.getFullYear();
+  const isAnnual = years > 0 && today.getMonth() === start.getMonth() && today.getDate() === start.getDate();
+  const isMonthly = !isAnnual && diff > 0 && today.getDate() === start.getDate();
+  return { days: diff + 1, years, isAnnual, isMonthly };
+}
+function updateCoupleDaysBar(friend = currentChatFriend) {
+  const el = document.getElementById('couple-days');
+  if (!el) return;
+  if (!isCouplePair(currentUser, friend)) { el.className = 'couple-days'; el.textContent = ''; return; }
+  const info = coupleDaysInfo(coupleStartDate);
+  el.classList.add('show');
+  if (!info) {
+    el.classList.remove('celebrate');
+    el.textContent = '💗 اضبطوا تاريخ أول يوم ليكم من الإعدادات';
+    return;
+  }
+  el.classList.toggle('celebrate', info.isAnnual || info.isMonthly);
+  el.textContent = info.isAnnual
+    ? `🎉 ${info.years} ${info.years === 1 ? 'سنة' : 'سنين'} مع بعض · ${info.days.toLocaleString('ar-EG')} يوم 💗`
+    : info.isMonthly
+      ? `💗 ${info.days.toLocaleString('ar-EG')} يوم مع بعض · ذكرى شهرية النهاردة 🎉`
+      : `💗 ${info.days.toLocaleString('ar-EG')} يوم مع بعض`;
+}
+function celebrateCoupleIfDue() {
+  const info = coupleDaysInfo(coupleStartDate);
+  if (!info || (!info.isAnnual && !info.isMonthly)) return;
+  const key = 'couple-celebrated-' + new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch(e) {}
+  toast(info.isAnnual
+    ? `🎉 النهاردة ذكراكم السنوية! ${info.years} ${info.years === 1 ? 'سنة' : 'سنين'} و${info.days.toLocaleString('ar-EG')} يوم مع بعض 💗`
+    : `💗 النهاردة ذكراكم الشهرية! ${info.days.toLocaleString('ar-EG')} يوم مع بعض 🎉`, 'success', 6000);
+  const wrap = document.createElement('div');
+  wrap.className = 'couple-hearts';
+  wrap.innerHTML = Array.from({ length: 18 }, (_, i) =>
+    `<span style="left:${(i * 53) % 96}%;animation-delay:${(i % 6) * 0.35}s">${i % 3 ? '💗' : '💖'}</span>`).join('');
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 6500);
+}
+async function loadCoupleStartDate() {
+  if (!isCoupleAccount(currentUser)) return;
+  try {
+    const { data, error } = await chatRpc('chat_couple_get', { p_friend: coupleFriendForMe() });
+    if (!error && data) {
+      coupleStartDate = String(data).slice(0, 10);
+      try { localStorage.setItem('couple-start-date', coupleStartDate); } catch(e) {}
+    }
+  } catch(e) {}
+  refreshCoupleControls();
+  updateCoupleDaysBar();
+  celebrateCoupleIfDue();
+}
+function initCoupleCounter() { loadCoupleStartDate(); }
+function refreshCoupleControls() {
+  const section = document.getElementById('couple-section');
+  if (section) section.style.display = isCoupleAccount(currentUser) ? '' : 'none';
+  const input = document.getElementById('couple-start-input');
+  if (input && coupleStartDate) input.value = coupleStartDate;
+  const status = document.getElementById('couple-status');
+  const info = coupleDaysInfo(coupleStartDate);
+  if (status) status.textContent = info
+    ? `💗 ${info.days.toLocaleString('ar-EG')} يوم مع بعض من ${coupleStartDate}`
+    : 'لسه ما ضبطتوش التاريخ.';
+}
+async function saveCoupleStartDate() {
+  const input = document.getElementById('couple-start-input');
+  const status = document.getElementById('couple-status');
+  const value = input?.value || '';
+  if (!value) { if (status) status.textContent = 'اختار التاريخ الأول 💗'; return; }
+  if (status) status.textContent = 'بحفظ…';
+  const { data, error } = await chatRpc('chat_couple_set',
+    { p_friend: coupleFriendForMe(), p_start_date: value });
+  if (error) {
+    if (status) status.textContent = 'ما اتحفظش، اتأكد إن التاريخ مش في المستقبل وجرب تاني.';
+    return;
+  }
+  coupleStartDate = String(data || value).slice(0, 10);
+  try { localStorage.setItem('couple-start-date', coupleStartDate); } catch(e) {}
+  refreshCoupleControls();
+  updateCoupleDaysBar();
+  toast('اتحفظ تاريخكم 💗', 'success');
+  celebrateCoupleIfDue();
+}
+
 // ═══════ Global message search ═══════
 function openGlobalSearch() { const m=document.getElementById('global-search-modal'); if(m){m.style.display='flex';document.getElementById('global-search-input')?.focus();} }
 function closeGlobalSearch() { const m=document.getElementById('global-search-modal'); if(m)m.style.display='none'; }
-async function runGlobalSearch() { const q=(document.getElementById('global-search-input')?.value||'').trim(); const box=document.getElementById('global-search-results'); if(!box)return; if(q.length<2){box.innerHTML='<div class="notification-empty">Type at least 2 characters.</div>';return;} const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to search messages.</div>';return;} box.innerHTML='<div class="notification-empty">Searching...</div>'; try { const {data,error}=await chatRpc('chat_msg_search',{p_query:q,p_limit:100}); if(error)throw error; if(!data?.length){box.innerHTML='<div class="notification-empty">No matching messages.</div>';return;} box.innerHTML=data.map(m=>{const friend=m.sender===currentUser?m.receiver:m.sender;const text=getMessagePayload(m).text||String(m.content||'');return `<div class="global-search-result" data-search-friend="${escapeHtml(friend)}"><strong>${escapeHtml(friend)} · ${new Date(m.created_at).toLocaleString()}</strong><small>${escapeHtml(text.slice(0,180))}</small></div>`;}).join(''); } catch(e) { console.error(e); box.innerHTML='<div class="notification-empty">Search failed. Try again.</div>'; } }
+let _globalSearchTimer = 0;
+function searchSnippetHtml(text, q) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const idx = clean.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return escapeHtml(clean.slice(0, 180));
+  const start = Math.max(0, idx - 60);
+  const end = Math.min(clean.length, idx + q.length + 90);
+  return (start > 0 ? '…' : '')
+    + escapeHtml(clean.slice(start, idx))
+    + '<mark>' + escapeHtml(clean.slice(idx, idx + q.length)) + '</mark>'
+    + escapeHtml(clean.slice(idx + q.length, end))
+    + (end < clean.length ? '…' : '');
+}
+async function runGlobalSearch() {
+  const q = (document.getElementById('global-search-input')?.value || '').trim();
+  const box = document.getElementById('global-search-results');
+  if (!box) return;
+  if (q.length < 2) { box.innerHTML = '<div class="notification-empty">اكتب حرفين على الأقل عشان تدور في رسايلك.</div>'; return; }
+  if (!currentUser) { box.innerHTML = '<div class="notification-empty">سجل دخولك الأول عشان تدور.</div>'; return; }
+  box.innerHTML = '<div class="notification-empty">بدوّر…</div>';
+  try {
+    const { data, error } = await chatRpc('chat_msg_search', { p_query: q, p_limit: 50 });
+    if (error) throw error;
+    if ((document.getElementById('global-search-input')?.value || '').trim() !== q) return;
+    if (!data?.length) { box.innerHTML = '<div class="notification-empty">مفيش رسايل فيها الكلمة دي.</div>'; return; }
+    box.innerHTML = data.map(m => {
+      const mine = String(m.sender).toLowerCase() === String(currentUser).toLowerCase();
+      const friend = mine ? m.receiver : m.sender;
+      const text = getMessagePayload(m).text || buildSnippet(m, 400);
+      const when = new Date(m.created_at).toLocaleString('ar-EG',
+        { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return `<div class="global-search-result" data-search-friend="${escapeHtml(friend)}" data-search-id="${escapeHtml(String(m.id))}"><strong>${escapeHtml(friend)} <span class="gsr-date">· ${mine ? 'أنت' : escapeHtml(friend)} · ${escapeHtml(when)}</span></strong><small>${searchSnippetHtml(text, q)}</small></div>`;
+    }).join('');
+  } catch (e) {
+    console.error(e);
+    box.innerHTML = '<div class="notification-empty">البحث فشل، جرب تاني.</div>';
+  }
+}
 
 // ═══════ Personal statistics dashboard ═══════
 async function openDashboard() { const m=document.getElementById('dashboard-modal'),box=document.getElementById('dashboard-body'); if(!m||!box)return; m.style.display='flex'; box.innerHTML='<div class="notification-empty">Loading statistics...</div>'; const c=getSupabase(); if(!c||!currentUser){box.innerHTML='<div class="notification-empty">Sign in to view statistics.</div>';return;} try { const {data,error}=await chatRpc('chat_msg_stats_rows',{p_limit:1000}); if(error)throw error; const rows=data||[], sent=rows.filter(x=>x.sender===currentUser).length, received=rows.length-sent, days=new Set(rows.map(x=>String(x.created_at||'').slice(0,10))).size, chats=new Set(rows.map(x=>x.sender===currentUser?x.receiver:x.sender)).size, words=rows.reduce((n,x)=>n+(getMessagePayload(x).text||String(x.content||'')).trim().split(/\s+/).filter(Boolean).length,0), ratio=rows.length?Math.round(sent/rows.length*100):0; box.innerHTML=`<div class="dashboard-grid"><div class="dashboard-card"><strong>${rows.length.toLocaleString()}</strong><span>Total messages</span></div><div class="dashboard-card"><strong>${chats.toLocaleString()}</strong><span>Active chats</span></div><div class="dashboard-card"><strong>${sent.toLocaleString()}</strong><span>Sent by you</span></div><div class="dashboard-card"><strong>${received.toLocaleString()}</strong><span>Received</span></div><div class="dashboard-card"><strong>${days.toLocaleString()}</strong><span>Active days</span></div><div class="dashboard-card"><strong>${words.toLocaleString()}</strong><span>Words exchanged</span></div></div><div class="dashboard-card" style="margin-top:10px;"><span>Your share of messages</span><div class="dashboard-bar"><i style="width:${ratio}%"></i></div><div style="display:flex;justify-content:space-between;font-size:.7rem;margin-top:5px;"><span>${ratio}% sent</span><span>${100-ratio}% received</span></div></div><div class="dashboard-footnote">Based on the latest 1,000 messages available to your account.</div>`; } catch(e){console.error(e);box.innerHTML='<div class="notification-empty">Could not load statistics.</div>'; } }
@@ -5622,6 +5905,10 @@ document.getElementById('archived-chats-btn')?.addEventListener('click', () => {
 });
 document.getElementById('chat-search-input')?.addEventListener('input', runChatSearch);
 document.getElementById('global-search-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runGlobalSearch(); } });
+document.getElementById('global-search-input')?.addEventListener('input', () => {
+  clearTimeout(_globalSearchTimer);
+  _globalSearchTimer = setTimeout(runGlobalSearch, 400);
+});
 chatScreen?.addEventListener('dragover', e => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) { e.preventDefault(); chatScreen.classList.add('drag-upload-ready'); } });
 chatScreen?.addEventListener('dragleave', e => { if (!chatScreen.contains(e.relatedTarget)) chatScreen.classList.remove('drag-upload-ready'); });
 chatScreen?.addEventListener('drop', e => {
@@ -5693,7 +5980,7 @@ if (chatBox) {
     if (Date.now() < _programmaticScrollUntil) { updateScrollFab(); return; }
     _wasNearBottom = isNearBottom();
     updateScrollFab();
-    if (currentChatFriend && !noMoreOlder && oldestLoadedAt && chatBox.scrollTop < 90) loadOlderMessages();
+    if (currentChatFriend && !noMoreOlder && oldestLoadedAt && chatBox.scrollTop < 280) loadOlderMessages();
   }, { passive: true });
 }
 
@@ -5745,7 +6032,7 @@ document.addEventListener('click', e => {
   if (t.closest('#clear-notifications-btn')) { clearNotifications(); return; }
   if (t.closest('#run-global-search-btn')) { runGlobalSearch(); return; }
   if (t.closest('.notification-item')) { const id=t.closest('.notification-item').dataset.notificationId; const n=appNotifications.find(x=>String(x.id)===String(id)); if(n){n.read=true;saveNotifications();renderNotifications();updateNotificationBadge();} return; }
-  if (t.closest('.global-search-result')) { const friend=t.closest('.global-search-result').dataset.searchFriend; closeGlobalSearch(); openChat(friend); return; }
+  if (t.closest('.global-search-result')) { const el=t.closest('.global-search-result'); closeGlobalSearch(); jumpToMessage(el.dataset.searchFriend, el.dataset.searchId); return; }
   if (t.closest('#close-requests-btn')) { closeRequestsModal(); return; }
 
   const bottomNavItem = t.closest('[data-bottom-nav]');
@@ -5759,6 +6046,8 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.closest('#profile-save-btn')) { saveProfile(); return; }
+  if (t.closest('#couple-save-btn')) { saveCoupleStartDate(); return; }
+  if (t.closest('#couple-days')) { openSettings(); return; }
   if (t.closest('.lang-option[data-lang]')) {
     setLanguage(t.closest('.lang-option').dataset.lang);
     return;
@@ -5846,7 +6135,7 @@ document.addEventListener('click', e => {
     const friend = item.dataset.starFriend;
     const mid = item.dataset.starMessage;
     closeSettings();
-    if (friend) openChat(friend).then(() => setTimeout(() => { const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(String(mid))}"]`); if (g) { g.scrollIntoView({block:'center',behavior:'smooth'}); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 1000); } }, 500));
+    if (friend) jumpToMessage(friend, mid);
     return;
   }
   if (t.closest('#act-edit')) {
@@ -5898,14 +6187,7 @@ document.addEventListener('click', e => {
   if (t.closest('.quoted')) {
     const q = t.closest('.quoted');
     const qid = q.dataset.quoteId;
-    if (qid) {
-      const g = chatBox.querySelector(`.msg-group[data-message-id="${CSS.escape(qid)}"]`);
-      if (g) {
-        g.scrollIntoView({ block:'center', behavior:'smooth' });
-        g.classList.add('flash');
-        setTimeout(() => g.classList.remove('flash'), 1200);
-      }
-    }
+    if (qid && currentChatFriend) jumpToLoadedOrAround(currentChatFriend, qid, messageLoadSequence);
     return;
   }
 
