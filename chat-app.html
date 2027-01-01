@@ -323,6 +323,12 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 @media (max-width:420px) { .settings-drawer { width:100vw; } .settings-drawer-head { padding-inline:15px; } }
 
 .chat-box { flex:1 1 auto; min-height:0; height:0; box-sizing:border-box; padding:16px 14px calc(var(--composer-height,70px) + var(--keyboard-content-inset,0px) + var(--bottom-nav-space,0px) + env(safe-area-inset-bottom) + 12px); overflow-y:auto; display:flex; flex-direction:column; overscroll-behavior:contain; background:var(--chat-bg); gap:4px; -webkit-overflow-scrolling:touch; position:relative; scroll-behavior:auto; overflow-anchor:none; touch-action:pan-y; }
+/* Long-press opens the message menu; never show the browser's blue text
+   selection or copy callout on bubbles/UI. Inputs keep normal selection. */
+#chat-screen, #home-screen { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#chat-screen input, #chat-screen textarea, #chat-screen [contenteditable="true"],
+#home-screen input, #home-screen textarea, #home-screen [contenteditable="true"] { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
+.chat-box ::selection, .reply-bar ::selection { background:transparent; }
 .chat-box::before { content:''; flex:1 1 auto; min-height:0; order:-1; pointer-events:none; }
 .msg-group { display:flex; flex-direction:column; margin-bottom:4px; width:fit-content; max-width:78%; position:relative; min-width:0; align-self:flex-start; touch-action:pan-y; }
 .msg-group.me { align-self:flex-end; }
@@ -515,7 +521,9 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   align-items:stretch;
   gap:3px;
   width:100%;
-  min-width:0;
+  /* A floor width keeps emoji runs flowing horizontally instead of the
+     shrink-to-fit bubble collapsing to one emoji per line. */
+  min-width:min(190px,62vw);
   box-sizing:border-box;
   flex:0 0 auto;
   margin:0 0 9px;
@@ -552,7 +560,10 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   white-space:pre-wrap;
   overflow:hidden;
   text-overflow:ellipsis;
-  overflow-wrap:anywhere;
+  /* break-word, not anywhere: anywhere lets the bubble shrink to a single
+     emoji wide, stacking emoji vertically in the quote. */
+  overflow-wrap:break-word;
+  word-break:normal;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:2;
   direction:rtl;
