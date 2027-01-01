@@ -1014,6 +1014,100 @@ input, textarea, select { font-size:16px; }
 .couple-hearts span { position:absolute; bottom:-40px; font-size:26px; animation:coupleHeartUp 3.4s ease-in forwards; }
 @keyframes coupleHeartUp { to { transform:translateY(-110vh) rotate(24deg); opacity:0; } }
 @media (prefers-reduced-motion:reduce) { .couple-days.celebrate, .couple-hearts span { animation:none; } }
+
+/* ═══ Liquid Glass 🫧 — طبقة زجاجية فوق كل الثيمات (On/Off) ═══ */
+.lg-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 4px; cursor:pointer; }
+.lg-row-copy { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.lg-row-title { font-weight:800; font-size:.92rem; color:var(--text-main); }
+.lg-row-sub { font-size:.72rem; color:var(--text-muted); line-height:1.45; }
+.lg-switch { position:relative; flex:0 0 auto; width:56px; height:32px; }
+.lg-switch input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; z-index:2; }
+.lg-switch-track { position:absolute; inset:0; border-radius:999px; background:color-mix(in srgb,var(--text-muted) 32%,transparent); border:1px solid color-mix(in srgb,var(--text-main) 18%,transparent); box-shadow:inset 0 2px 6px rgba(0,0,0,.28); transition:background .25s ease,border-color .25s ease,box-shadow .25s ease; }
+.lg-switch-thumb { position:absolute; top:3px; inset-inline-start:3px; width:24px; height:24px; border-radius:50%; background:linear-gradient(145deg,rgba(255,255,255,.95),rgba(255,255,255,.55)); border:1px solid rgba(255,255,255,.65); box-shadow:0 3px 9px rgba(0,0,0,.32),inset 0 1px 2px rgba(255,255,255,.9); transition:transform .28s cubic-bezier(.34,1.56,.64,1); pointer-events:none; }
+.lg-switch input:checked + .lg-switch-track { background:linear-gradient(135deg,color-mix(in srgb,var(--accent-color) 72%,#7dd3fc),color-mix(in srgb,var(--accent-color) 55%,transparent)); border-color:color-mix(in srgb,var(--accent-color) 65%,#fff); box-shadow:inset 0 1px 3px rgba(255,255,255,.45),0 4px 16px color-mix(in srgb,var(--accent-color) 38%,transparent); }
+.lg-switch input:checked + .lg-switch-track + .lg-switch-thumb { transform:translateX(24px); }
+[dir="rtl"] .lg-switch input:checked + .lg-switch-track + .lg-switch-thumb { transform:translateX(-24px); }
+.lg-switch input:focus-visible + .lg-switch-track { outline:2px solid var(--accent-color); outline-offset:2px; }
+#theme-picker .lg-row { border-top:1px solid var(--glass-border); margin-top:4px; padding:10px 6px 4px; }
+#theme-picker .lg-switch { width:48px; height:28px; }
+#theme-picker .lg-switch-thumb { width:20px; height:20px; }
+#theme-picker .lg-switch input:checked + .lg-switch-track + .lg-switch-thumb { transform:translateX(20px); }
+
+html.liquid-glass {
+  --lg-surface:color-mix(in srgb,var(--card-bg) 58%,transparent);
+  --lg-surface-strong:color-mix(in srgb,var(--card-bg) 74%,transparent);
+  --lg-border:color-mix(in srgb,var(--text-main) 24%,transparent);
+  --lg-highlight:inset 0 1px 0 color-mix(in srgb,#fff 34%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--text-main) 8%,transparent);
+  --lg-shadow:0 12px 34px rgba(0,0,0,.26);
+  --lg-blur:blur(18px) saturate(165%);
+}
+html.liquid-glass .header,
+html.liquid-glass .search-bar,
+html.liquid-glass .chat-searchbar,
+html.liquid-glass .input-container,
+html.liquid-glass .app-bottom-nav,
+html.liquid-glass #theme-picker,
+html.liquid-glass .attachment-menu,
+html.liquid-glass .modal-content,
+html.liquid-glass .settings-drawer,
+html.liquid-glass #pinned-bar,
+html.liquid-glass .reply-bar {
+  background:linear-gradient(150deg,color-mix(in srgb,#fff 13%,transparent),color-mix(in srgb,#fff 3%,transparent) 46%,color-mix(in srgb,var(--accent-color) 9%,transparent)),var(--lg-surface) !important;
+  border-color:var(--lg-border) !important;
+  box-shadow:var(--lg-highlight),var(--lg-shadow) !important;
+  backdrop-filter:var(--lg-blur); -webkit-backdrop-filter:var(--lg-blur);
+}
+html.liquid-glass .header { border-bottom:1px solid var(--lg-border) !important; }
+html.liquid-glass .input-container { border:1px solid var(--lg-border) !important; border-radius:30px !important; }
+html.liquid-glass .app-bottom-nav { border:1px solid var(--lg-border) !important; border-radius:28px !important; }
+html.liquid-glass .settings-drawer { border-inline-start:1px solid var(--lg-border) !important; }
+html.liquid-glass .modal-content, html.liquid-glass #theme-picker, html.liquid-glass .attachment-menu { border:1px solid var(--lg-border) !important; border-radius:28px !important; }
+html.liquid-glass .chat-item,
+html.liquid-glass .settings-section,
+html.liquid-glass .theme-option,
+html.liquid-glass .auth-input-wrapper,
+html.liquid-glass .search-bar input,
+html.liquid-glass .chat-searchbar input,
+html.liquid-glass .input-wrapper,
+html.liquid-glass .profile-name-input {
+  background:linear-gradient(150deg,color-mix(in srgb,#fff 12%,transparent),color-mix(in srgb,#fff 2%,transparent) 55%),var(--lg-surface) !important;
+  border:1px solid var(--lg-border) !important;
+  box-shadow:var(--lg-highlight),0 8px 24px rgba(0,0,0,.16) !important;
+}
+html.liquid-glass .chat-item { border-radius:24px !important; }
+html.liquid-glass .settings-section { border-radius:22px !important; }
+html.liquid-glass .input-wrapper { border-radius:28px !important; backdrop-filter:blur(12px) saturate(150%); -webkit-backdrop-filter:blur(12px) saturate(150%); }
+html.liquid-glass .chat-header-icon, html.liquid-glass .theme-btn, html.liquid-glass .settings-theme-shortcut, html.liquid-glass .settings-drawer-close, html.liquid-glass #fs-toggle-btn {
+  background:linear-gradient(150deg,color-mix(in srgb,#fff 18%,transparent),color-mix(in srgb,#fff 4%,transparent)),var(--lg-surface) !important;
+  border:1px solid var(--lg-border) !important; border-radius:16px !important;
+  box-shadow:var(--lg-highlight),0 6px 18px rgba(0,0,0,.18) !important;
+  backdrop-filter:blur(12px) saturate(160%); -webkit-backdrop-filter:blur(12px) saturate(160%);
+}
+html.liquid-glass .send-btn, html.liquid-glass .primary-btn {
+  border:1px solid color-mix(in srgb,#fff 42%,transparent) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 16px rgba(0,0,0,.14),0 10px 26px color-mix(in srgb,var(--accent-color) 36%,transparent) !important;
+}
+html.liquid-glass .msg-group .bubble {
+  border:1px solid var(--lg-border) !important;
+  border-radius:24px !important;
+  box-shadow:var(--lg-highlight),0 8px 22px rgba(0,0,0,.18) !important;
+}
+html.liquid-glass .msg-group.other .bubble {
+  background:linear-gradient(150deg,color-mix(in srgb,#fff 14%,transparent),color-mix(in srgb,#fff 3%,transparent) 55%),color-mix(in srgb,var(--card-bg) 66%,transparent) !important;
+}
+html.liquid-glass .msg-group.me .bubble {
+  background:linear-gradient(150deg,color-mix(in srgb,#fff 22%,transparent),color-mix(in srgb,#fff 4%,transparent) 52%),linear-gradient(135deg,color-mix(in srgb,var(--accent-color) 58%,transparent),color-mix(in srgb,var(--card-bg) 62%,transparent)) !important;
+}
+html.liquid-glass[data-theme="light"] .msg-group.me .bubble {
+  background:linear-gradient(150deg,rgba(255,255,255,.5),rgba(255,255,255,.12) 55%),color-mix(in srgb,var(--msg-me-bg) 72%,transparent) !important;
+}
+html.liquid-glass .msg-group .bubble::before { display:none !important; }
+html.liquid-glass .quoted { background:color-mix(in srgb,var(--text-main) 10%,transparent) !important; border-radius:16px !important; }
+html.liquid-glass .avatar, html.liquid-glass .chat-avatar { border:1px solid var(--lg-border) !important; box-shadow:var(--lg-highlight),0 8px 20px rgba(0,0,0,.22) !important; }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  html.liquid-glass { --lg-surface:color-mix(in srgb,var(--card-bg) 88%,transparent); --lg-surface-strong:color-mix(in srgb,var(--card-bg) 94%,transparent); }
+}
+@media (prefers-reduced-motion:reduce) { .lg-switch-thumb, .lg-switch-track { transition:none; } }
 </style>
 </head>
 <body>
@@ -1169,6 +1263,17 @@ input, textarea, select { font-size:16px; }
         <select id="mazen-restore-chat-select" class="profile-name-input" style="margin-top:12px;"><option value="">Choose hidden messages</option></select>
         <button type="button" class="secondary-btn" id="mazen-restore-chat-btn" style="width:100%;margin-top:8px;"><i class="fa-solid fa-eye"></i> Restore messages</button>
         <div class="profile-save-status" id="mazen-hidden-chat-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="settings-section">
+      <button type="button" class="settings-section-header open" data-toggle-section="appearance-section-body">
+        <span>Appearance</span><i class="fa-solid fa-chevron-down settings-section-arrow"></i>
+      </button>
+      <div class="settings-section-body show" id="appearance-section-body">
+        <label class="lg-row" for="liquid-glass-toggle">
+          <span class="lg-row-copy"><span class="lg-row-title">Liquid Glass 🫧</span><span class="lg-row-sub">طبقة زجاجية شفافة فوق أي ثيم تختاره</span></span>
+          <span class="lg-switch"><input type="checkbox" id="liquid-glass-toggle" role="switch" aria-label="Liquid Glass"><span class="lg-switch-track"></span><span class="lg-switch-thumb"></span></span>
+        </label>
       </div>
     </div>
     <div class="settings-section">
@@ -1497,6 +1602,10 @@ input, textarea, select { font-size:16px; }
   <button type="button" class="theme-option" data-theme-option="future-midnight"><span class="theme-dot future-midnight"><i class="fa-solid fa-moon"></i></span><span class="theme-option-name">Future Midnight</span><i class="fa-solid fa-check theme-option-check"></i></button>
   <button type="button" class="theme-option" data-theme-option="ig2"><span class="theme-dot ig2"><i class="fa-solid fa-star"></i></span><span class="theme-option-name">IG2</span><i class="fa-solid fa-check theme-option-check"></i></button>
   <button type="button" class="theme-option" data-theme-option="blue-black"><span class="theme-dot blue-black"><i class="fa-solid fa-circle-half-stroke"></i></span><span class="theme-option-name">Blue &amp; Black</span><i class="fa-solid fa-check theme-option-check"></i></button>
+  <label class="lg-row" for="liquid-glass-toggle-picker">
+    <span class="lg-row-copy"><span class="lg-row-title">Liquid Glass 🫧</span><span class="lg-row-sub">On / Off فوق كل الثيمات</span></span>
+    <span class="lg-switch"><input type="checkbox" id="liquid-glass-toggle-picker" role="switch" aria-label="Liquid Glass"><span class="lg-switch-track"></span><span class="lg-switch-thumb"></span></span>
+  </label>
 </div>
 
 <!-- ═══════ Watch Together Room ═══════ -->
@@ -2151,6 +2260,26 @@ function closeThemePicker() {
   if (p) p.classList.remove('show');
 }
 function initTheme() { setTheme(getCurrentTheme()); }
+
+// ═══════ Liquid Glass 🫧 (طبقة فوق كل الثيمات) ═══════
+function setLiquidGlass(on, save = true) {
+  document.documentElement.classList.toggle('liquid-glass', !!on);
+  ['liquid-glass-toggle','liquid-glass-toggle-picker'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.checked = !!on;
+  });
+  if (save) { try { localStorage.setItem('private-chat-liquid-glass', on ? '1' : '0'); } catch(e){} }
+}
+function initLiquidGlass() {
+  let on = false;
+  try { on = localStorage.getItem('private-chat-liquid-glass') === '1'; } catch(e){}
+  setLiquidGlass(on, false);
+}
+document.addEventListener('change', e => {
+  if (e.target && (e.target.id === 'liquid-glass-toggle' || e.target.id === 'liquid-glass-toggle-picker')) {
+    setLiquidGlass(e.target.checked);
+  }
+});
 
 function initBubbleStyle() {
   try { setBubbleStyle(localStorage.getItem('private-chat-bubble') || 'round'); } catch(e) { setBubbleStyle('round'); }
@@ -3164,7 +3293,7 @@ function exportChatTxt() {
 function importBackupFile(file) {
   if (!file) return;
   const reader = new FileReader(); reader.onload = () => {
-    try { const p = JSON.parse(reader.result); if (!p || typeof p !== 'object' || !p.local) throw new Error('Invalid backup'); Object.entries(p.local).forEach(([k,v]) => { if (v != null) localStorage.setItem(k,v); }); initTheme(); initBubbleStyle(); initFont(); initEmojiStyle(); initMotionSettings(); toast('Preferences imported', 'success'); } catch(e) { toast('Invalid backup file', 'error'); }
+    try { const p = JSON.parse(reader.result); if (!p || typeof p !== 'object' || !p.local) throw new Error('Invalid backup'); Object.entries(p.local).forEach(([k,v]) => { if (v != null) localStorage.setItem(k,v); }); initTheme(); initLiquidGlass(); initBubbleStyle(); initFont(); initEmojiStyle(); initMotionSettings(); toast('Preferences imported', 'success'); } catch(e) { toast('Invalid backup file', 'error'); }
   }; reader.readAsText(file);
 }
 function initMotionSettings() {
@@ -6557,6 +6686,7 @@ document.addEventListener('visibilitychange', () => {
 // ═══════ Init ═══════
 function initApp() {
   initTheme();
+  initLiquidGlass();
 startSecurityQuestionSettingWatch();
   initBubbleStyle();
   initFont();
