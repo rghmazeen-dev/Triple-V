@@ -487,7 +487,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.reply-content span {
+.reply-content > span {
   display:block;
   min-width:0;
   max-width:100%;
@@ -520,10 +520,12 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   flex-direction:column;
   align-items:stretch;
   gap:3px;
-  width:100%;
-  /* A floor width keeps emoji runs flowing horizontally instead of the
-     shrink-to-fit bubble collapsing to one emoji per line. */
-  min-width:min(190px,62vw);
+  /* Sized by its content (capped), never a floor width: a min-width here
+     forced every reply bubble huge with empty space. Emoji stacking was
+     caused by '.quoted span' matching each decorated emoji span. */
+  width:fit-content;
+  max-width:min(280px,72vw);
+  margin-inline-end:auto;
   box-sizing:border-box;
   flex:0 0 auto;
   margin:0 0 9px;
@@ -538,7 +540,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   overflow:hidden;
   cursor:pointer;
 }
-.quoted b {
+.quoted > b {
   display:block;
   min-width:0;
   max-width:100%;
@@ -550,14 +552,14 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.quoted span {
+.quoted > span {
   display:-webkit-box;
   min-width:0;
   max-width:100%;
   color:var(--text-muted);
   font-size:.74rem;
   line-height:1.4;
-  white-space:pre-wrap;
+  white-space:normal;
   overflow:hidden;
   text-overflow:ellipsis;
   /* break-word, not anywhere: anywhere lets the bubble shrink to a single
@@ -573,7 +575,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 @media (max-width:420px) {
   .reply-bar { padding:7px 8px; gap:8px; border-radius:10px; }
   .reply-content b { font-size:.7rem; }
-  .reply-content span { font-size:.74rem; }
+  .reply-content > span { font-size:.74rem; }
   .quoted { margin-bottom:8px; padding:7px 9px; }
 }
 .reply-cancel { background:transparent; border:0; color:var(--text-muted); cursor:pointer; font-size:1.05rem; padding:4px; }
@@ -755,6 +757,7 @@ body.cinematic-mode #chat-screen .input-container { background:rgba(0,0,0,.6); }
 .emoji-option.active { border-color:var(--accent-color); background:rgba(255,255,255,.09); }
 .emoji-option-main { display:flex; align-items:center; gap:10px; min-width:0; }
 .emoji-sample, .emoji-glyph { font-family:var(--emoji-font,"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif); }
+.emoji-glyph { display:inline; }
 .emoji-sample { font-size:1.35rem; line-height:1; }
 .emoji-option-name { font-weight:700; font-size:.88rem; }
 .emoji-option-check { opacity:.35; }
@@ -4431,7 +4434,7 @@ function addMessageToScreen(msg) {
 function renderMessageContent(msg) {
   const p = getMessagePayload(msg);
   const q = (p && p.reply)
-    ? `<div class="quoted" data-quote-id="${escapeHtml(String(p.reply.id || ''))}"><b>${escapeHtml(p.reply.name || '')}</b><span>${escapeHtml(p.reply.snippet || '')}</span></div>`
+    ? `<div class="quoted" data-quote-id="${escapeHtml(String(p.reply.id || ''))}"><b>${escapeHtml(p.reply.name || '')}</b><span>${escapeHtml(String(p.reply.snippet || '').replace(/\s+/g,' ').trim().slice(0,90))}</span></div>`
     : '';
   if (p.type === 'deleted') {
     const dt = (msg.sender === currentUser) ? t('msg.deleted_me') : t('msg.deleted');
@@ -4668,7 +4671,7 @@ async function startOnlinePresence() {
 function setReply(id, name, snippet) {
   pendingReply = { id, name, snippet };
   document.getElementById('reply-name').textContent = name;
-  document.getElementById('reply-snippet').textContent = snippet;
+  document.getElementById('reply-snippet').textContent = String(snippet || '').replace(/\s+/g,' ').trim();
   document.getElementById('reply-bar').style.display = 'flex';
   try { msgInput.focus({ preventScroll: true }); } catch(e) { msgInput.focus(); }
 }
