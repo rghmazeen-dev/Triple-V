@@ -1,8 +1,8 @@
 <!--
   Security fixes applied (see security-fixes.sql for the matching DB changes):
-  - Passwords are now SHA-256 hashed client-side before being sent/compared
-    (never sent or stored as plain text). Run security-fixes.sql once to
-    migrate any existing plain-text passwords already in the table.
+  - Account passwords are stored server-side as salted bcrypt (legacy
+    SHA-256 values were wrapped in bcrypt); the hash is never returned to
+    clients. The gate code is verified server-side via verify_gate_code.
   - Usernames are validated (letters/numbers/underscore, 3-20 chars) on
     registration to keep them safe inside PostgREST filter strings.
   - The usage heartbeat now runs every 15s instead of 5s to cut DB writes
@@ -1028,7 +1028,7 @@ input, textarea, select { font-size:16px; }
     <p id="auth-desc">Enter security code to access</p>
     <div class="error-msg" id="error-box"></div>
     <div class="auth-input-wrapper" id="wrap-passcode">
-      <input type="password" id="input-passcode" placeholder="Security Code..." autocomplete="off" inputmode="numeric" name="site-access-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input type="password" id="input-passcode" placeholder="Security Code..." autocomplete="off" name="site-access-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
     <div class="auth-input-wrapper" id="wrap-username" style="display:none;">
       <input type="text" id="input-username" placeholder="Username" autocomplete="off" name="site-user-field" readonly data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" autocorrect="off" autocapitalize="off" spellcheck="false">
@@ -1593,6 +1593,7 @@ function startSecurityQuestionSettingWatch() {
 }
 
 let pendingSecurityLogin = null;
+let gateToken = ''; // short-lived, issued by verify_gate_code, memory only
 let securityChallengeToken = null;
 let securityChallengeQuestions = [];
 let securityBanTimer = null;
@@ -1611,65 +1612,28 @@ function setSecurityQuestionLayer(enabled) {
   }
 }
 async function beginSecurityChallenge(client, username) {
+  // The server answers generically: either a challenge, or a plain refusal
+  // that does not reveal whether the account exists or what state it is in.
   try {
-    const { data, error } = await withTimeout(client.rpc('begin_security_challenge', {
-      p_username: username
+    const { data, error } = await withTimeout(client.rpc('begin_security_challenge_gated', {
+      p_username: username, p_gate_token: gateToken
     }));
-    if (error || !data) return { found: true, error: true };
-    if (!data.found) return { found: false };
-    if (data.status !== 'approved') return { found: true, status: data.status };
-    if (data.error) return { found: true, status: data.status, error: true };
-    if (data.banned_until) return { found: true, status: data.status, bannedUntil: data.banned_until };
-    if (data.token && Array.isArray(data.questions) && data.questions.length === 6) {
-      return { found: true, status: data.status, token: data.token, questions: data.questions };
+    if (error || !data) return { ok: false, error: true };
+    if (data.ok && data.token && Array.isArray(data.questions) && data.questions.length === 6) {
+      return { ok: true, token: data.token, questions: data.questions };
     }
-    return { found: true, status: data.status, error: true };
-  } catch (_) { return { found: true, error: true }; }
+    return { ok: false };
+  } catch (_) { return { ok: false, error: true }; }
 }
-function showSecurityBan(until) {
+function showGenericAuthWait() {
   removeSecurityChallengeOverlay();
-  const overlay = document.createElement('div');
-  overlay.id = 'security-question-overlay';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:1000000;background:#050505;color:#fff;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;text-align:center;padding:24px;';
-  const content = document.createElement('div');
-  const title = document.createElement('div');
-  title.textContent = 'BAN';
-  title.style.cssText = 'color:#ff3b4f;font-size:clamp(3rem,14vw,5rem);font-weight:900;letter-spacing:.14em;';
-  const counter = document.createElement('div');
-  counter.style.cssText = 'font-size:2rem;font-weight:800;margin-top:12px;font-variant-numeric:tabular-nums;';
-  const note = document.createElement('p');
-  note.textContent = 'تم رفض التحقق. انتظر انتهاء العداد.';
-  note.style.cssText = 'color:#aaa;font-size:.9rem;margin-top:12px;';
-  content.append(title,counter,note); overlay.append(content); document.body.append(overlay); securityQuestionOverlay=overlay;
-  const tick = () => {
-    const remain = Math.max(0, Math.ceil((new Date(until).getTime()-Date.now())/1000));
-    counter.textContent = '00:' + String(remain).padStart(2,'0');
-    if (remain <= 0) {
-      if (securityBanTimer) clearInterval(securityBanTimer); securityBanTimer=null;
-      removeSecurityChallengeOverlay();
-      const pending = pendingSecurityLogin;
-      if (pending && securityQuestionsEnabled) openSecurityChallengeAgain(pending).catch(error => {
-        pendingSecurityLogin = null;
-        console.error(error);
-        showError('تعذر إعادة تحميل التحقق الأمني. حاول مرة أخرى.');
-      });
-      else if (pending) {
-        pendingSecurityLogin = null;
-        showError('التحقق الأمني مطلوب للدخول، لكنه غير متاح الآن. حاول مرة أخرى لاحقًا.');
-      }
-    }
-  };
-  tick(); securityBanTimer=setInterval(tick,250);
+  pendingSecurityLogin = null;
+  showError('تعذر إكمال التحقق دلوقتي. استنى شوية وحاول تاني، ولو طولت في الخطوة دي ارجع وادخل رمز البوابة من جديد. ولو الحساب لسه جديد أو مستني موافقة فده طبيعي لحد ما يتفعّل.');
 }
 async function openSecurityChallengeAgain(pending) {
   const c=getSupabase(); if(!c) { pendingSecurityLogin=null; showError(t('auth.error.db')); return; }
   const result=await beginSecurityChallenge(c,pending.username);
-  if (result.error || !result.found || result.status !== 'approved') {
-    pendingSecurityLogin=null;
-    showError('تعذر تحميل التحقق الأمني. حاول مرة أخرى لاحقًا.');
-    return;
-  }
-  if (result.bannedUntil) { showSecurityBan(result.bannedUntil); return; }
+  if (!result.ok) { showGenericAuthWait(); return; }
   securityChallengeToken=result.token; securityChallengeQuestions=result.questions;
   renderSecurityChallenge();
 }
@@ -1706,9 +1670,16 @@ function renderSecurityChallenge() {
         const pending=pendingSecurityLogin; pendingSecurityLogin=null;
         if(pending) await completeApprovedLogin(data.account,pending.username,data.token);
       } else {
-        const pending=pendingSecurityLogin;
-        showSecurityBan(data.banned_until || new Date(Date.now()+30000).toISOString());
-        if(pending) pendingSecurityLogin=pending;
+        // Generic failure: the server never says how many answers were
+        // correct or how long any cooldown lasts.
+        error.textContent='التحقق لم ينجح. استنى شوية وبعدين حاول تاني.';
+        submit.disabled=false; submit.textContent='حاول تاني';
+        submit.onclick=async()=>{
+          const pending=pendingSecurityLogin;
+          removeSecurityChallengeOverlay();
+          if(pending) await openSecurityChallengeAgain(pending);
+          else showGenericAuthWait();
+        };
       }
     } catch(e){error.textContent='حدث خطأ أثناء التحقق.';submit.disabled=false;submit.textContent='تحقق';}
   });
@@ -2317,11 +2288,21 @@ function updateAuthUI() {
     at.innerText = t('auth.title.passcode');
     ad.innerText = t('auth.desc.passcode');
     authBtn.innerText = t('auth.continue');
+  } else if (authStep === 'register') {
+    backBtn.style.display = 'flex';
+    wp.style.display = 'none'; wu.style.display = 'flex';
+    sl.style.display = 'none'; ll.style.display = 'block';
+    ll.innerText = 'عندك حساب؟ سجّل دخول';
+    ai.className = 'fa-solid fa-user-plus';
+    at.innerText = 'حساب جديد';
+    ad.innerText = 'اكتب اسم مستخدم جديد وهنبعت طلب حساب للأدمن.';
+    authBtn.innerText = 'إنشاء طلب حساب';
   } else {
     authStep = 'login';
     backBtn.style.display = 'flex';
     wp.style.display = 'none'; wu.style.display = 'flex';
-    sl.style.display = 'none'; ll.style.display = 'none';
+    sl.style.display = 'block'; ll.style.display = 'none';
+    sl.innerText = 'لسه معندكش حساب؟ اعمل طلب حساب';
     ai.className = 'fa-solid fa-user';
     at.innerText = t('auth.title.login');
     ad.innerText = 'اكتب اسم المستخدم للمتابعة إلى التحقق الأمني.';
@@ -2329,9 +2310,10 @@ function updateAuthUI() {
   }
   try { updateFsButtonVisibility(); } catch(e) {}
 }
-function switchToRegister() { authStep = 'login'; updateAuthUI(); document.getElementById('input-username').focus(); }
+function switchToRegister() { authStep = 'register'; updateAuthUI(); document.getElementById('input-username').focus(); }
 function switchToLogin() { authStep = 'login'; updateAuthUI(); try { document.getElementById('input-username').focus(); } catch(e){} }
 function goBackToPasscode() {
+  gateToken = '';
   authStep = 'passcode';
   document.getElementById('input-passcode').value = '';
   document.getElementById('input-username').value = '';
@@ -2339,19 +2321,18 @@ function goBackToPasscode() {
 }
 
 // ═══════ Passcode Verify ═══════
-const GATE_SHA256 = '41344c13ed69509398316b70be0790aa387c10f6b4968de2c0b55ca210dc7231';
-const GATE_FNV = 'fnv_2a26aa05';
+// The gate code is verified on the server (verify_gate_code RPC) against a
+// salted bcrypt hash with per-IP throttling. Neither the code nor its hash
+// exists in this published file.
 async function verifyPasscode(pv) {
+  const client = getSupabase();
+  if (!client) return 'error';
   try {
-    if (window.crypto && crypto.subtle) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pv));
-      const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-      if (hex === GATE_SHA256) return true;
-    }
-    let x = 2166136261;
-    for (let i = 0; i < pv.length; i++) { x ^= pv.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
-    return ('fnv_' + x.toString(16)) === GATE_FNV;
-  } catch(e) { return false; }
+    const { data, error } = await withTimeout(client.rpc('verify_gate_code', { p_code: pv }), 12000);
+    if (error || !data) return 'error';
+    if (data.ok === true && data.gate_token) { gateToken = data.gate_token; return true; }
+    return false;
+  } catch(e) { return 'error'; }
 }
 
 async function completeApprovedLogin(data, uv, sessionProof) {
@@ -2436,7 +2417,11 @@ async function handleAuthAction() {
     if (authStep === 'passcode') {
       const pv = document.getElementById('input-passcode').value.trim();
       if (!pv) { showError(t('auth.error.passcode')); return; }
-      if (await verifyPasscode(pv)) switchToLogin();
+      authBtn.disabled = true; authBtn.style.opacity = '.7';
+      const gateResult = await verifyPasscode(pv);
+      authBtn.disabled = false; authBtn.style.opacity = '1';
+      if (gateResult === true) switchToLogin();
+      else if (gateResult === 'error') showError('تعذر التحقق دلوقتي. حاول تاني بعد شوية.');
       else showError(t('auth.error.invalid_passcode'));
       return;
     }
@@ -2449,45 +2434,43 @@ async function handleAuthAction() {
       return;
     }
 
-    authBtn.disabled = true; authBtn.style.opacity = '.7'; authBtn.textContent = 'جارٍ التحقق…';
-    await securityQuestionSettingReady;
-    let gate = await beginSecurityChallenge(client, username);
+    authBtn.disabled = true; authBtn.style.opacity = '.7';
+    const btnLabel = authBtn.textContent;
+    authBtn.textContent = 'جارٍ التحقق…';
+    try {
+      if (authStep === 'register') {
+        const internalCredential = await createInternalCredential();
+        const { error: registrationError } = await withTimeout(client.rpc('register_account', {
+          p_username: username,
+          p_password: internalCredential
+        }));
+        if (registrationError) {
+          showError('تعذر إنشاء طلب الحساب. حاول تاني بعد شوية.');
+          return;
+        }
+        // Generic on purpose: never reveals whether the name was taken or
+        // whether the account still needs approval.
+        switchToLogin();
+        showError('لو الاسم جديد فطلبك اتسجل وهيتراجع. جرّب تسجيل الدخول بعد شوية.');
+        return;
+      }
 
-    if (!gate.found && !gate.error) {
-      const internalCredential = await createInternalCredential();
-      const { data: registration, error: registrationError } = await withTimeout(client.rpc('register_account', {
-        p_username: username,
-        p_password: internalCredential
-      }));
-      if (registrationError) {
-        authBtn.disabled = false; authBtn.style.opacity = '1'; authBtn.textContent = 'متابعة';
-        showError(registrationError.message || 'تعذر إنشاء الحساب. حاول مرة أخرى.');
-        return;
-      }
-      if (registration?.status === 'pending') {
-        authBtn.disabled = false; authBtn.style.opacity = '1'; authBtn.textContent = 'متابعة';
-        showError(t('auth.error.pending'));
-        return;
-      }
-      gate = await beginSecurityChallenge(client, username);
+      await securityQuestionSettingReady;
+      const gate = await beginSecurityChallenge(client, username);
+      if (!gate.ok) { showGenericAuthWait(); return; }
+      pendingSecurityLogin = { username };
+      securityChallengeToken = gate.token;
+      securityChallengeQuestions = gate.questions;
+      renderSecurityChallenge();
+    } finally {
+      authBtn.disabled = false; authBtn.style.opacity = '1'; authBtn.textContent = btnLabel;
+      if (authStep === 'login') authBtn.textContent = 'متابعة';
+      if (authStep === 'register') authBtn.textContent = 'إنشاء طلب حساب';
     }
-
-    authBtn.disabled = false; authBtn.style.opacity = '1'; authBtn.textContent = 'متابعة';
-    if (gate.error) { showError('تعذر تحميل التحقق الأمني. حاول مرة أخرى لاحقًا.'); return; }
-    if (!gate.found) { showError('تعذر العثور على الحساب أو إنشاؤه.'); return; }
-    if (gate.status === 'pending') { showError(t('auth.error.pending')); return; }
-    if (gate.status === 'rejected') { showError(t('auth.error.banned')); return; }
-    if (gate.status !== 'approved') { showError('حالة الحساب غير معروفة.'); return; }
-
-    pendingSecurityLogin = { username };
-    if (gate.bannedUntil) { showSecurityBan(gate.bannedUntil); return; }
-    securityChallengeToken = gate.token;
-    securityChallengeQuestions = gate.questions;
-    renderSecurityChallenge();
   } catch(err) {
     console.error(err);
-    authBtn.disabled = false; authBtn.style.opacity = '1'; authBtn.textContent = 'متابعة';
-    showError(t('auth.error.unexpected') + (err?.message || err));
+    authBtn.disabled = false; authBtn.style.opacity = '1';
+    showError('حصل خطأ غير متوقع. حاول تاني.');
   }
 }
 
